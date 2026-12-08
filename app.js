@@ -624,9 +624,11 @@ async function openFile(file) {
     f.commentsOverride = data.COMMENTS; const logged = recordEdit(data.COMMENTS, 'adobe');
     render(); return toast(logged ? 'Final comments imported and your wording changes logged' : 'Imported — no wording changes from the app version');
   }
-  let j; try { j = JSON.parse(new TextDecoder().decode(bytes)); } catch { return toast('That file is not an FTT flight file'); }
+  if (!bytes.length) return toast(`"${file.name}" came through empty. If it's in iCloud or Google Drive, open it in the Files app first so it downloads, then try again.`);
+  let j; try { j = JSON.parse(new TextDecoder().decode(bytes).replace(/^\uFEFF/, '')); }
+  catch { return toast(`Couldn't read "${file.name}" (${Math.round(bytes.length / 1024)} KB). It isn't an FTT app data, flight or edit log file, or it didn't finish downloading.`); }
   S.editLog ??= [];
-  if (j.kind === PACK_KIND) { try { await installPack(j); } catch (e) { return toast(e.message); } if (S.flight && !S.flight.instructor?.sig) S.flight.instructor = { ...INSTRUCTOR }; render(); return toast(`App data loaded: ${j.roster.length} pilots`); }
+  if (j.kind === PACK_KIND) { try { await installPack(j); } catch (e) { return toast(`App data not saved: ${e.message || e}`); } if (S.flight && !S.flight.instructor?.sig) S.flight.instructor = { ...INSTRUCTOR }; render(); return toast(`App data loaded: ${j.roster.length} pilots`); }
   if (KINDS.log.includes(j.kind)) { mergeEdits(S.editLog, j.edits); save(); render(); return toast(`Edit log merged (${S.editLog.length} entries)`); }
   if (!KINDS.flight.includes(j.kind) || !j.flight) return toast('That file is not an FTT flight file');
   mergeEdits(S.editLog, j.edits);
@@ -835,7 +837,7 @@ async function act(a, v, el) {
     case 'flightfile': { recordEdit(f.commentsOverride || ''); return saveFile(`${fileBase()} Flight.json`, enc(flightFile(f, S.editLog)), 'application/json'); }
     case 'exportlog': return saveFile(`FTT Edit Log ${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`, enc(logFile(S.editLog)), 'application/json');
     case 'pickfile': {
-      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = v === 'pdf' ? '.pdf,application/pdf' : '.json,application/json,.pdf';
+      const inp = document.createElement('input'); inp.type = 'file'; if (v === 'pdf') inp.accept = '.pdf,application/pdf';   // no filter for JSON: iOS greys out .json files when one is set
       inp.onchange = () => inp.files[0] && openFile(inp.files[0]); inp.click(); return;
     }
     case 'regen': f.commentsOverride = ''; recordEdit(''); return render();
