@@ -1,0 +1,43 @@
+name: Refresh FAA approach data
+
+# Runs once a month (the FAA publishes a new CIFP every 28 days) and can be run by hand
+# from the Actions tab. If the FAA data changed, it commits a new lib/approaches.js.
+on:
+  schedule:
+    - cron: '17 9 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install openpyxl
+      - name: Find the current CIFP cycle
+        id: find
+        run: |
+          page=$(curl -fsSL https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/download/)
+          today=$(date -u +%y%m%d)
+          url=$(echo "$page" | grep -oE 'https?://[^"]*CIFP_[0-9]{6}\.zip' | sort -u | while read u; do
+                  c=$(echo "$u" | grep -oE '[0-9]{6}'); [ "$c" -le "$today" ] && echo "$c $u"; done | sort | tail -1 | cut -d' ' -f2)
+          [ -n "$url" ] || { echo "No CIFP link found on the FAA page"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "file=$(basename "$url")" >> "$GITHUB_OUTPUT"
+      - name: Download and build
+        run: |
+          mkdir -p /tmp/cifp
+          curl -fsSL -o "/tmp/cifp/${{ steps.find.outputs.file }}" "${{ steps.find.outputs.url }}"
+          python3 -I tools/build_approaches.py "/tmp/cifp/${{ steps.find.outputs.file }}" lib/approaches.js
+      - name: Commit if changed
+        run: |
+          if git diff --quiet lib/approaches.js; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git commit -am "FAA data: ${{ steps.find.outputs.file }}"
+          git push
