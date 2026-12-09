@@ -2,7 +2,7 @@
 import { APPROACH_DB } from './lib/approaches.js';
 import { checklistSummary } from './lib/closing.js';
 import { loadPack, installPack, packAssets, PACK, PACK_KIND } from './lib/appdata.js';
-import { placeFor, nearestAirports, nearestNav, nearestCities } from './lib/gps.js';
+import { placeFor, nearestAirports, nearestNav, nearestCities, distNM } from './lib/gps.js';
 import { FLIGHT_KIND, LOG_KIND, flightFile, logFile, logEdit, mergeEdits, readOfficialForm, KINDS } from './lib/handoff.js';
 import { FLOW, ROSTER, AIRCRAFT, PLACES, GROUND_TOPICS, groundParagraph, OTHER_PICKS, UNIT_HOME, AVIONICS, APPROACHES, APPROACH_AIRPORT,
   FIXES, MODES, ENDS, EPS, INSTRUCTOR, CHECKLISTS, ORG } from './lib/data.js';
@@ -134,7 +134,7 @@ function renderFly() {
         <div class="seg"><button class="${ui.segment === 'VFR' ? 'on' : ''}" data-a="seg" data-v="VFR">VFR</button><button class="${ui.segment === 'IFR' ? 'on' : ''}" data-a="seg" data-v="IFR">IFR</button></div></div>
       ${ui.segment === 'IFR' ? `<div class="rwys"><span class="note">Nav</span><button class="${navGreen() ? '' : 'on'}" data-a="navsrc" data-v="gps">GPS</button><button class="${navGreen() ? 'on' : ''}" data-a="navsrc" data-v="green">Green needles</button>${Object.keys(ui.failures || {}).some(k => ui.failures[k] && /^GPS$|GTN/i.test(k)) ? '<span class="note">GPS failed</span>' : ''}</div>` : ''}
       ${rwys.length ? `<div class="rwys"><span class="note">RWY</span>${rwys.map(r => `<button class="${ui.rwy === r ? 'on' : ''}" data-a="rwy" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : ''}
-      <div class="clrow"><button class="clmode ${ui.clMode || ''}" data-a="clmode" aria-label="How the next checklist was run">${CL_MODES[ui.clMode || '']}</button><div class="cls">${clStrip(f, type)}</div></div>
+      <div class="clrow">${clRow(f, type)}</div>
       ${failed.length ? `<div class="alert">Failed: ${failed.map(k => `${esc(k)} <button data-a="restore" data-v="${esc(k)}">Restore</button>`).join(' ')}</div>` : ''}
       ${open ? `<div class="alert">${esc(open.name)} in progress <button data-a="finish">Finish approach</button></div>` : ''}
     </div>
@@ -244,12 +244,13 @@ function kindFor(e) {
 /** Each fix: in GPS mode, move the location (and runway on the ground) when the place changes. */
 function onFix() {
   const ui = S.ui; if (S.screen !== 'fly' || !ui || ui.gpsAuto === false || !gpsFresh()) return renderLocBar();
-  const p = placeFor(GPS.fix); if (!p || !p.loc) return renderLocBar();
+  const p = placeFor(GPS.fix); if (!p) return renderLocBar();
+  if (!p.loc) { renderLocBar(); return refreshClRow(); }
   let changed = false;
   if (p.loc !== ui.loc || !!p.gnd !== !!ui.gnd) { ui.loc = p.loc; ui.gnd = !!p.gnd; if (!p.gnd && p.phase !== 'pattern') ui.rwy = ''; changed = true; }
   if (p.rwy && p.rwy !== ui.rwy) { ui.rwy = p.rwy; changed = true; }
   ui.gpsPhase = p.phase;
-  if (changed) render(); else renderLocBar();
+  if (changed) render(); else { renderLocBar(); refreshClRow(); }
 }
 function renderLocBar() {
   const b = document.querySelector('.locbtn'); if (!b || !S.ui) return;
@@ -275,6 +276,66 @@ function clStrip(f, type) {
   }).join('');
 }
 const CL_MODES = { '': '✓ Flow + checklist', flow: 'Flow only', miss: '✗ Missed' };
+
+/* ---- "Next checklist" button. GPS picks the checklist for the phase of flight; without GPS it is the one after the
+   last checklist logged. "All" opens the full list for anything out of order. ---- */
+const CL_ROLE = [['beforeStart', /before start/i], ['start', /^starting/i], ['beforeTO', /before take/i], ['runway', /runway/i],
+  ['climb', /^climb/i], ['cruise', /^cruise/i], ['descent', /^descent/i], ['pattern', /prior to pattern|^approach$/i],
+  ['beforeLanding', /before landing/i], ['afterLanding', /after landing/i], ['secure', /securing|shutdown/i]];
+const clName = (names, role) => names.find(n => CL_ROLE.find(([r]) => r === role)?.[1].test(n));
+/** Track takeoffs and landings from GPS, and vertical speed, for the checklist chooser. */
+function gpsFlightState(p) {
+  const ui = S.ui; const st = ui.gpsAir ??= { air: false, toT: 0, ldgT: 0 };
+  const kt = GPS.fix.spd == null ? null : GPS.fix.spd * 1.94384;
+  if (!p.gnd && kt != null && kt > 40 && !st.air) { st.air = true; st.toT = Date.now(); }
+  else if (p.gnd && st.air) { st.air = false; st.ldgT = Date.now(); }
+  const h = GPS.hist ??= []; if (GPS.fix.alt != null) h.push({ t: GPS.fix.t, alt: GPS.fix.alt });
+  while (h.length > 2 && GPS.fix.t - h[0].t > 45000) h.shift();
+  const old = h.findLast(x => GPS.fix.t - x.t >= 15000);   // the most recent fix at least 15 s old
+  st.vs = old ? Math.round((GPS.fix.alt - old.alt) * 3.28084 / ((GPS.fix.t - old.t) / 60000)) : null;   // ft/min
+  return { ...st, kt, agl: p.agl, near: p.apt, gnd: p.gnd };
+}
+/** The checklist GPS expects now, or null when GPS can't tell. why = a few words for the button. */
+function clByGps(f, names) {
+  if (S.ui.gpsAuto === false || !gpsFresh()) return null;
+  const p = placeFor(GPS.fix); if (!p) return null;
+  const g = gpsFlightState(p); const marks = f.checklist?.marks || [];
+  const done = (role, since) => { const n = clName(names, role); return !n || marks.some(m => m.name === n && m.t >= since); };
+  const first = (roles, since, why) => { const r = roles.find(x => !done(x, since)); return r ? { name: clName(names, r), why } : null; };
+  const start = f.sorties?.[0]?.start || 0;
+  if (g.gnd) {
+    if (g.kt != null && g.kt > 35) return null;                                       // takeoff or landing roll
+    if (g.ldgT && g.ldgT >= g.toT) return first(['afterLanding', 'secure'], g.ldgT, 'landed');
+    return g.kt != null && g.kt >= 3 ? first(['beforeTO', 'runway'], start, 'taxiing') : first(['beforeStart', 'start', 'beforeTO', 'runway'], start, 'on the ground');
+  }
+  if (!g.air) return null;
+  const since = Math.max(g.toT, g.ldgT);
+  const nearApt = p.apt && APPROACH_DB.airports[p.apt] ? distNM(GPS.fix, APPROACH_DB.airports[p.apt]) : 99;
+  if (Date.now() - g.toT > 180000 && nearApt < 8 && g.agl != null && g.agl < 2500 && (g.vs == null || g.vs < 400))
+    return first(['pattern', 'beforeLanding'], since, nearApt < 3 ? 'on final / in the pattern' : 'arriving');
+  if (g.vs != null && g.vs > 400) return first(['climb'], g.toT, 'climbing');
+  if (g.vs != null && g.vs < -400 && (g.agl == null || g.agl > 1500)) return first(['descent'], g.toT, 'descending');
+  if (g.vs != null && Math.abs(g.vs) <= 400 && (g.agl == null || g.agl > 1500)) return first(['climb', 'cruise'], g.toT, 'level');
+  return null;
+}
+function clNext(f, type) {
+  const names = CHECKLISTS[type] || CHECKLISTS.NONE; const marks = f.checklist?.marks || [];
+  const gps = clByGps(f, names); if (gps?.name) return gps;
+  const last = marks.at(-1); return { name: names[last ? (names.indexOf(last.name) + 1) % names.length : 0], why: last ? 'next in order' : 'first' };
+}
+function clRow(f, type) {
+  const ui = S.ui; const nx = clNext(f, type); const n = (f.checklist?.marks || []).filter(m => m.name === nx.name).length;
+  ui.clShown = nx.name; ui.clWhy = nx.why;
+  return `<button class="clmode ${ui.clMode || ''}" data-a="clmode" aria-label="How the next checklist was run">${CL_MODES[ui.clMode || '']}</button>
+    <button class="clnext" data-a="cl" data-v="${esc(nx.name)}"><span>${esc(nx.name)}${READ_DO.test(nx.name) ? ' <i class="rd">read-do</i>' : ''}${n ? ` <b>✓${n}</b>` : ''} ›</span><small>${esc(nx.why)}</small></button>
+    <button class="clall" data-a="clall">All</button>`;
+}
+function refreshClRow() {
+  const row = document.querySelector('.clrow'); const f = F(); if (!row || !f) return;
+  const type = AIRCRAFT.find(a => a.unit === f.aircraft)?.type || 'GA8';
+  const nx = clNext(f, type); if (nx.name === S.ui.clShown && nx.why === S.ui.clWhy) return;
+  row.innerHTML = clRow(f, type); wire(row);
+}
 
 /** Record VFR/IFR segment changes so hood time can be worked out. */
 function segMark(seg) { const f = F(); f.segLog ??= []; const last = f.segLog.at(-1); if (!last || last.seg !== seg) f.segLog.push({ t: Date.now(), seg }); }
@@ -825,6 +886,11 @@ async function act(a, v, el) {
     case 'rwy': ui.rwy = ui.rwy === v ? '' : v; return render();
     case 'clrate': f.checklist ??= { marks: [], rating: null }; f.checklist.rating = f.checklist.rating === v ? null : v; return render();
     case 'navsrc': ui.navSrc = v; return render();
+    case 'clall': {
+      const type = AIRCRAFT.find(a => a.unit === f.aircraft)?.type || 'GA8';
+      return sheet(`<h3>Checklists</h3><p class="note">Logging as: <b>${CL_MODES[ui.clMode || '']}</b> (change it with the button at the left of the strip).</p>
+        <div class="clgrid">${clStrip(f, type)}</div><div class="actions"><button class="big ghost" data-a="close">Close</button></div>`);
+    }
     case 'clmode': ui.clMode = { '': 'flow', flow: 'miss', miss: '' }[ui.clMode || '']; return render();
     case 'cl': {
       f.checklist ??= { marks: [], rating: null };
@@ -832,7 +898,7 @@ async function act(a, v, el) {
       if (how === 'flow' && READ_DO.test(v)) how = 'notReadDo';   // Before Take-Off must be a read-do
       f.checklist.marks.push({ name: v, how, ok: how === 'both' || how === 'flow', t: Date.now(), section: ui.segment });
       const said = { both: 'flow + checklist ✓', flow: 'flow only', miss: '✗ missed', notReadDo: 'from memory, not read-do ✗' }[how];
-      render(); return toast(`${v}: ${said}`, null, 'clundo');
+      closeSheet(); render(); return toast(`${v}: ${said}`, null, 'clundo');
     }
     case 'clundo': f.checklist?.marks.pop(); document.querySelector('.toast')?.remove(); return render();
     case 'epcl2': { const e = allEntries().find(x => x.t === Number(v)); if (e) e.cl = e.cl === el.dataset.k ? undefined : el.dataset.k; return openSheet('edit', v); }
