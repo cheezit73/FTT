@@ -561,6 +561,7 @@ function renderReview() {
       <button class="big ghost" data-a="tomac" style="margin-top:10px">Finish on the Mac (send to Drafts)</button>
       <p class="note">${f.done ? `<b>Saved${f.done.final ? ' · final PDF' : ''}${f.done.official ? ' · official form' : ''}.</b> ` : ''}Final PDF → FTT/Final. Official form → FTT/Official forms. Finish on the Mac → FTT/Drafts; on the Mac open FTT in Safari and tap <b>Drafts</b>. ${ORG.sendTo ? `Send to: ${ORG.sendTo}${f.evalType.annual && ORG.sendToAnnual ? ', ' + ORG.sendToAnnual : ''}.` : ''}</p>
       <p class="note" id="drivenote">${driveNote()}</p>
+      <p class="note">${PACK?.instructor?.sigImage ? 'Your signature is added to the forms.' : '<b>No signature:</b> this device has an older app data file. Load the latest FTT App Data.json (Drive → FTT → App data) with Open file on the pre-flight screen.'}</p>
       <div class="row" style="margin-top:10px">
         <button class="chip" data-a="pdf">Open PDF here</button>
         <button class="chip" data-a="flightfile">Save flight file to device</button>
@@ -590,10 +591,10 @@ function engineFlight() {
 }
 
 /* ---------------- exports ---------------- */
-let assets = null;
+let assets = null, assetsFrom = null;
 async function getAssets() {
-  if (assets) return assets;
-  assets = packAssets(); if (!assets) throw new Error('Load the app data file first');
+  if (assets && assetsFrom === PACK) return assets;   // reload when a newer app data file was loaded
+  assets = packAssets(); assetsFrom = PACK; if (!assets) throw new Error('Load the app data file first');
   return assets;
 }
 function finalValues() {
