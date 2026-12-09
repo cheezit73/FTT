@@ -10,6 +10,8 @@ import { FORM } from './lib/form-model.js';
 import { buildFormValues } from './lib/page1.js';
 import { buildPrintPdf } from './lib/pdf-print.js';
 import { buildDatasets, fillOfficialForm } from './lib/xfa-fill.js';
+import * as Drive from './lib/drive.js';
+Drive.handleRedirect();
 
 {
 const $app = document.getElementById('app');
@@ -74,6 +76,7 @@ function renderSetup() {
   <div class="top"><h1>FTT <span class="sub">· Pre-flight</span></h1>
     <button class="tb ${S.night ? 'on' : ''}" data-a="night">Night</button>
     <button class="tb" data-a="pickfile" data-v="json">Open file</button>
+    <button class="tb" id="drivebtn" data-a="drive">${driveLabel()}</button>
     ${S.editLog?.length ? `<button class="tb" data-a="exportlog">Edit log (${S.editLog.length})</button>` : ''}
     ${S.history.length ? `<button class="tb" data-a="history">Saved (${S.history.length})</button>` : ''}</div>
   <div class="wrap">
@@ -556,7 +559,8 @@ function renderReview() {
       <p class="note">Print PDF opens on iPad/iPhone. The official form opens in Adobe on your Mac/PC for signing. ${ORG.sendTo ? `Send to: ${ORG.sendTo}${f.evalType.annual && ORG.sendToAnnual ? ', ' + ORG.sendToAnnual : ''}.` : ''}</p>
       <div class="grid2" style="margin-top:10px"><button class="big ghost" data-a="flightfile">Save flight file (for the Mac)</button><button class="big ghost" data-a="pickfile" data-v="pdf">Import signed form from Adobe</button></div>
       <p class="note">The flight file opens in this app on your Mac (Safari → Open file) to finish editing there. Importing the form you edited in Adobe brings your final comments back and logs the wording changes.</p>
-      <button class="big ghost" data-a="finishflight" style="margin-top:10px">Save to history and start a new flight</button></div>
+      <button class="big ghost" data-a="finishflight" style="margin-top:10px">Save to history and start a new flight</button>
+      <p class="note" id="drivenote">${driveNote()}</p></div>
   </div>`;
 }
 
@@ -600,8 +604,25 @@ function recordEdit(final, source = 'app') {
 }
 const enc = t => new TextEncoder().encode(t);
 
-function fileBase() {
-  const f = F(); const d = f.date.replace(/-/g, '');
+function driveLabel() {
+  const d = Drive.status();
+  if (!d.connected) return 'Connect Drive';
+  if (d.busy) return 'Drive ↑…';
+  if (d.pending) return d.signedIn && navigator.onLine ? `Drive ↑${d.pending}` : `Drive: ${d.pending} waiting`;
+  return 'Drive ✓';
+}
+function driveChanged() { const b = document.getElementById('drivebtn'); if (b) b.textContent = driveLabel(); const n = document.getElementById('drivenote'); if (n) n.textContent = driveNote(); }
+function driveNote() {
+  const d = Drive.status(); if (!d.connected) return 'Connect Google Drive on the pre-flight screen to save copies automatically.';
+  if (d.error) return `Google Drive: ${d.error}.`;
+  if (d.pending) return `Google Drive: ${d.pending} file${d.pending > 1 ? 's' : ''} waiting${!navigator.onLine ? ' for a connection' : !d.signedIn ? ' — tap Drive at the top of the pre-flight screen to sign in' : ''}.`;
+  return d.last ? 'Google Drive: everything is saved in the FTT folder.' : 'Google Drive: connected.';
+}
+function queueDraft(f) { Drive.queue(`draft:${f.id}`, 'Drafts', `${fileBaseFor(f)} Flight.json`, flightFile(f, S.editLog), 'application/json'); }
+function queueLog() { if (S.editLog?.length) Drive.queue('editlog', 'Edit log', 'FTT Edit Log.json', logFile(S.editLog), 'application/json'); }
+function fileBase() { return fileBaseFor(F()); }
+function fileBaseFor(f) {
+  const d = f.date.replace(/-/g, '');
   const same = S.history.filter(h => h.trainee?.id === f.trainee.id && h.date === f.date);
   const mine = same.findIndex(h => h.flight?.id === f.id);
   const n = mine >= 0 ? mine : same.length;   // a re-opened flight keeps its own number
@@ -839,7 +860,7 @@ async function act(a, v, el) {
     case 'rec': f.recommendation = { ...f.recommendation, kind: v === 'null' ? null : v }; return render();
     case 'restrict': f.restrictions.text = v; return render();
     case 'rbox': f.restrictions.box = f.restrictions.box === v ? null : v; return render();
-    case 'flightfile': { recordEdit(f.commentsOverride || ''); return saveFile(`${fileBase()} Flight.json`, enc(flightFile(f, S.editLog)), 'application/json'); }
+    case 'flightfile': { recordEdit(f.commentsOverride || ''); queueDraft(f); queueLog(); return saveFile(`${fileBase()} Flight.json`, enc(flightFile(f, S.editLog)), 'application/json'); }
     case 'exportlog': return saveFile(`FTT Edit Log ${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`, enc(logFile(S.editLog)), 'application/json');
     case 'pickfile': {
       // iOS (Home Screen apps especially) may drop the change event of an input that isn't in the page, so attach it.
@@ -848,10 +869,18 @@ async function act(a, v, el) {
       inp.addEventListener('change', () => { if (inp.files[0]) { toast(`Reading ${inp.files[0].name}…`); openFile(inp.files[0]); } inp.remove(); }); inp.click(); return;
     }
     case 'regen': f.commentsOverride = ''; recordEdit(''); return render();
-    case 'pdf': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); return saveFile(`${fileBase()} Print.pdf`, buildPrintPdf(finalValues(), A)); }
-    case 'official': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); return saveFile(`${fileBase()} Form.pdf`, fillOfficialForm(A.template, A.meta, buildDatasets(finalValues(), A.skeleton, A.checks))); }
+    case 'pdf': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); const b = buildPrintPdf(finalValues(), A); Drive.queue(`final:${f.id}:print`, 'Final', `${fileBase()} Print.pdf`, b, 'application/pdf'); queueDraft(f); queueLog(); return saveFile(`${fileBase()} Print.pdf`, b); }
+    case 'official': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); const b = fillOfficialForm(A.template, A.meta, buildDatasets(finalValues(), A.skeleton, A.checks)); Drive.queue(`final:${f.id}:form`, 'Final', `${fileBase()} Form.pdf`, b, 'application/pdf'); queueDraft(f); queueLog(); return saveFile(`${fileBase()} Form.pdf`, b); }
+    case 'drive': {
+      const d = Drive.status();
+      if (!navigator.onLine) return toast(d.connected ? `${d.pending} file(s) will upload when there is a connection` : 'Connect Google Drive when you have a connection');
+      if (!d.connected || !d.signedIn) return Drive.signIn();
+      if (d.pending) { Drive.flush(); return toast('Uploading to Google Drive…'); }
+      return toast(d.error ? `Google Drive: ${d.error}` : 'Google Drive is up to date (FTT folder)');
+    }
     case 'finishflight': {
       const ef = engineFlight(); const used = ef.sorties.reduce((x, s) => x + s.hours, 0);
+      queueDraft(f); queueLog();
       S.history.push({ id: Date.now(), date: f.date, trainee: f.trainee, evalType: f.evalType, remaining: f.evalType.phase ? Math.round((ef.phaseHours.starting - used) * 10) / 10 : null, flight: f });
       S.flight = newFlight(); S.screen = 'setup'; S.ui = {}; return render();
     }
@@ -859,5 +888,6 @@ async function act(a, v, el) {
 }
 function alertIn(msg) { const s = document.querySelector('.sheet'); if (!s) return; let p = s.querySelector('.warn'); if (!p) { p = document.createElement('div'); p.className = 'warn'; s.prepend(p); } p.textContent = msg; }
 
+Drive.init(driveChanged);
 loadPack().then(() => { if (S.flight && !S.flight.instructor?.sig) S.flight.instructor = { ...INSTRUCTOR }; render(); });
 }
