@@ -563,8 +563,6 @@ function renderReview() {
       <p class="note" id="drivenote">${driveNote()}</p>
       <div class="row" style="margin-top:10px">
         <button class="chip" data-a="pdf">Open PDF here</button>
-        <button class="chip" data-a="official">Download official form</button>
-        <button class="chip" data-a="pickfile" data-v="pdf">Import signed form from Adobe</button>
         <button class="chip" data-a="flightfile">Save flight file to device</button>
       </div>
       <button class="big ghost" data-a="finishflight" style="margin-top:12px">Done — start a new flight</button>
