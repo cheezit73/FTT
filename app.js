@@ -76,7 +76,7 @@ function renderSetup() {
   <div class="top"><h1>FTT <span class="sub">· Pre-flight</span></h1>
     <button class="tb ${S.night ? 'on' : ''}" data-a="night">Night</button>
     <button class="tb" data-a="pickfile" data-v="json">Open file</button>
-    <button class="tb" id="drivebtn" data-a="drive">${driveLabel()}</button>
+    <button class="tb ${Drive.status().pending && !Drive.status().signedIn ? 'warnbtn' : ''}" id="drivebtn" data-a="drive">${driveLabel()}</button>
     ${Drive.status().connected ? '<button class="tb" data-a="drafts">Drafts</button>' : ''}
     ${S.editLog?.length ? `<button class="tb" data-a="exportlog">Edit log (${S.editLog.length})</button>` : ''}
     ${S.history.length ? `<button class="tb" data-a="history">Saved (${S.history.length})</button>` : ''}</div>
@@ -676,7 +676,7 @@ function driveLabel() {
   const d = Drive.status();
   if (!d.connected) return 'Connect Drive';
   if (d.busy) return 'Drive ↑…';
-  if (d.pending) return d.signedIn && navigator.onLine ? `Drive ↑${d.pending}` : `Drive: ${d.pending} waiting`;
+  if (d.pending) return d.signedIn && navigator.onLine ? `Drive ↑${d.pending}` : navigator.onLine ? `Drive: tap to upload ${d.pending}` : `Drive: ${d.pending} waiting`;
   return 'Drive ✓';
 }
 function driveChanged() { const b = document.getElementById('drivebtn'); if (b) b.textContent = driveLabel(); const n = document.getElementById('drivenote'); if (n) n.textContent = driveNote(); }
@@ -716,7 +716,7 @@ async function finalize(f, kind) {
   if (!Drive.status().connected) { toast('Google Drive is not connected, so the file was saved to this device instead'); return saveFile(name, b); }
   Drive.queue(`final:${f.id}:${official ? 'form' : 'print'}`, official ? 'Official forms' : 'Final', name, b, 'application/pdf');
   queueDraft(f); if (firstFinish) Drive.move(`draft:${f.id}`, 'Drafts', 'Flight files'); queueLog();
-  render();
+  render(); await new Promise(r => setTimeout(r, 300)); if (Drive.renewIfNeeded()) return;
   toast(navigator.onLine && Drive.status().signedIn ? `Saving ${official ? 'official form' : 'final PDF'} to Drive…` : `${official ? 'Official form' : 'Final PDF'} will upload to Drive when there is a connection`);
 }
 function queueDraft(f) { Drive.queue(`draft:${f.id}`, 'Drafts', `${fileBaseFor(f)} Flight.json`, flightFile(f, S.editLog), 'application/json'); }
@@ -999,11 +999,12 @@ async function act(a, v, el) {
       recordEdit(f.commentsOverride || '');
       if (!Drive.status().connected) return toast('Connect Google Drive first (pre-flight screen), or use "Save flight file to device"');
       toHistory(f); queueDraft(f); queueLog(); save(); render();
+      await new Promise(r => setTimeout(r, 300)); if (Drive.renewIfNeeded()) return;
       return toast(navigator.onLine ? 'Sent to FTT/Drafts — open it on the Mac from Drafts' : 'Will go to FTT/Drafts when there is a connection');
     }
     case 'drafts': {
       if (!Drive.status().connected) return toast('Connect Google Drive first');
-      if (!Drive.status().signedIn) return Drive.signIn();
+      if (!Drive.status().signedIn) return Drive.signIn({ silent: true });
       sheet('<h3>Drafts in Google Drive</h3><p class="note">Loading…</p>');
       let files; try { files = (await Drive.list('Drafts')).filter(x => /\.json$/i.test(x.name)); }
       catch (e) { closeSheet(); return e.message === 'signin' ? Drive.signIn() : toast(`Couldn't list Drafts: ${e.message}`); }
@@ -1017,7 +1018,8 @@ async function act(a, v, el) {
     case 'drive': {
       const d = Drive.status();
       if (!navigator.onLine) return toast(d.connected ? `${d.pending} file(s) will upload when there is a connection` : 'Connect Google Drive when you have a connection');
-      if (!d.connected || !d.signedIn) return Drive.signIn();
+      if (!d.connected) return Drive.signIn();
+      if (!d.signedIn) return Drive.signIn({ silent: true });
       if (d.pending) { Drive.flush(); return toast('Uploading to Google Drive…'); }
       return toast(d.error ? `Google Drive: ${d.error}` : 'Google Drive is up to date (FTT folder)');
     }
