@@ -1,6 +1,6 @@
 // Offline cache. Serves the saved copy right away, then refreshes it in the
 // background, so a new version (or new FAA data) shows up on the next launch.
-const CACHE = 'ftt-v5';
+const CACHE = 'ftt-v6';
 const SHELL = ['./', './index.html', './app.js', './manifest.webmanifest',
   './lib/appdata.js', './lib/approaches.js', './lib/closing.js', './lib/drive.js', './lib/data.js',
   './lib/form-model.js', './lib/gps.js', './lib/handoff.js', './lib/narrative.js',

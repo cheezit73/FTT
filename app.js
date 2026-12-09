@@ -560,6 +560,7 @@ function renderReview() {
       <div class="grid2" style="margin-top:10px"><button class="big ghost" data-a="flightfile">Save flight file (for the Mac)</button><button class="big ghost" data-a="pickfile" data-v="pdf">Import signed form from Adobe</button></div>
       <p class="note">The flight file opens in this app on your Mac (Safari → Open file) to finish editing there. Importing the form you edited in Adobe brings your final comments back and logs the wording changes.</p>
       <button class="big ghost" data-a="finishflight" style="margin-top:10px">Save to history and start a new flight</button>
+      <button class="big ghost del" data-a="delcurrent" style="margin-top:10px">Delete this flight</button>
       <p class="note" id="drivenote">${driveNote()}</p></div>
   </div>`;
 }
@@ -617,6 +618,19 @@ function driveNote() {
   if (d.error) return `Google Drive: ${d.error}.`;
   if (d.pending) return `Google Drive: ${d.pending} file${d.pending > 1 ? 's' : ''} waiting${!navigator.onLine ? ' for a connection' : !d.signedIn ? ' — tap Drive at the top of the pre-flight screen to sign in' : ''}.`;
   return d.last ? 'Google Drive: everything is saved in the FTT folder.' : 'Google Drive: connected.';
+}
+/** Two taps to delete: the first arms the button for 4 seconds. */
+function armed(b, label = 'Tap again to delete') {
+  if (b?.dataset.armed) return true;
+  if (b) { const old = b.textContent; b.dataset.armed = '1'; b.textContent = label; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = old; } }, 4000); }
+  return false;
+}
+function deleteFlight(id) {
+  S.history = S.history.filter(h => h.flight?.id !== id);
+  S.editLog = (S.editLog || []).filter(e => e.flightId !== id);
+  Drive.trash(`draft:${id}`); Drive.trash(`final:${id}:`);
+  if (S.editLog.length) queueLog(); else Drive.trash('editlog');
+  if (S.flight?.id === id) { S.flight = newFlight(); S.screen = 'setup'; S.ui = {}; }
 }
 function queueDraft(f) { Drive.queue(`draft:${f.id}`, 'Drafts', `${fileBaseFor(f)} Flight.json`, flightFile(f, S.editLog), 'application/json'); }
 function queueLog() { if (S.editLog?.length) Drive.queue('editlog', 'Edit log', 'FTT Edit Log.json', logFile(S.editLog), 'application/json'); }
@@ -709,7 +723,23 @@ async function act(a, v, el) {
     case 'ground': f.ground = f.ground.includes(v) ? f.ground.filter(x => x !== v) : [...f.ground, v]; return render();
     case 'start': if (!f.trainee || !f.aircraft) return; S.screen = 'fly'; S.ui = { tabs: {}, segment: 'VFR', failures: {}, loc: '', gpsAuto: true }; f.segLog = []; return render();
     case 'history':
-      return sheet(`<h3>Saved forms</h3>${S.history.slice().reverse().map((h, i) => `<div class="hist"><span>${esc(h.date)} · ${esc(h.trainee?.last)} · ${esc(h.evalType?.phase ? 'Phase ' + h.evalType.phase : 'Quarterly')}</span><button class="tb ghost" data-a="reopen" data-v="${S.history.length - 1 - i}">Open</button></div>`).join('')}<div class="actions"><button class="big ghost" data-a="close">Close</button></div>`);
+      return sheet(`<h3>Saved forms</h3>${S.history.slice().reverse().map((h, i) => `<div class="hist"><span>${esc(h.date)} · ${esc(h.trainee?.last)} · ${esc(h.evalType?.phase ? 'Phase ' + h.evalType.phase : 'Quarterly')}</span><button class="tb ghost" data-a="reopen" data-v="${S.history.length - 1 - i}">Open</button><button class="tb ghost del" data-a="delflight" data-v="${esc(h.flight?.id ?? '')}">Delete</button></div>`).join('')}<div class="actions"><button class="big ghost del" data-a="delall">Delete all saved flights</button><button class="big ghost" data-a="close">Close</button></div>
+        <p class="note">Delete removes the flight and its edit-log entries from this device and moves its Google Drive copies to the Drive trash.</p>`);
+    case 'delflight': {
+      if (!armed(el)) return;
+      const id = S.history.find(h => String(h.flight?.id) === v)?.flight?.id ?? v;
+      deleteFlight(id); save(); render(); toast('Flight deleted');
+      return S.history.length ? act('history') : closeSheet();
+    }
+    case 'delall': {
+      if (!armed(el, 'Tap again to delete all')) return;
+      for (const h of [...S.history]) deleteFlight(h.flight?.id);
+      S.history = []; save(); closeSheet(); render(); return toast('All saved flights deleted');
+    }
+    case 'delcurrent': {
+      if (!armed(el, 'Tap again to delete this flight')) return;
+      deleteFlight(f.id); S.flight = newFlight(); S.screen = 'setup'; S.ui = {}; save(); render(); return toast('Flight deleted');
+    }
     case 'reopen': S.flight = S.history[Number(v)].flight; S.screen = 'review'; closeSheet(); return render();
     case 'tab': ui.tabs[ui.segment] = v; return render();
     case 'seg': ui.segment = v; if (f.started) segMark(v); return render();
