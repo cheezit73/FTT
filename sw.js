@@ -1,6 +1,6 @@
 // Offline cache. Serves the saved copy right away, then refreshes it in the
 // background, so a new version (or new FAA data) shows up on the next launch.
-const CACHE = 'ftt-v3';
+const CACHE = 'ftt-v4';
 const SHELL = ['./', './index.html', './app.js', './manifest.webmanifest',
   './lib/appdata.js', './lib/approaches.js', './lib/closing.js', './lib/data.js',
   './lib/form-model.js', './lib/gps.js', './lib/handoff.js', './lib/narrative.js',
@@ -21,6 +21,9 @@ self.addEventListener('fetch', e => {
   if (!ok) return;
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(req, {ignoreSearch: u.origin === location.origin});
+    // Offline (airplane mode): answer from the cache only. Any network attempt makes iOS show
+    // its "Turn off Airplane Mode" alert. Fonts never change, so they are never re-fetched.
+    if (hit && (!navigator.onLine || u.origin !== location.origin)) return hit;
     const net = fetch(req).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; }).catch(() => hit);
     return hit || net;
   }));
