@@ -50,7 +50,11 @@ function renderSetup() {
     $app.innerHTML = `<div class="top"><h1>Flight Training Tracker</h1></div><div class="wrap"><div class="card"><h2>Load app data</h2>
       <p>This device doesn't have the app data yet: the roster, the instructor profile, the fleet and the blank form. They are kept out of the public code.</p>
       <p class="note">Open <b>FTT App Data.json</b> from your Google Drive (Files app → Google Drive). It's stored on this device after that and works offline.</p>
-      <button class="big" data-a="pickfile" data-v="json">Open app data file</button></div></div>`;
+      <label class="big filebtn">Open app data file<input type="file" id="packfile" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+      <p class="note" id="packmsg" role="status"></p></div></div>`;
+    const inp = document.getElementById('packfile');
+    inp.addEventListener('change', () => { const fl = inp.files[0]; if (!fl) return;
+      document.getElementById('packmsg').textContent = `Reading ${fl.name} (${Math.round(fl.size / 1024)} KB)…`; openFile(fl); });
     return;
   }
   if (!F()) S.flight = newFlight();
@@ -301,6 +305,7 @@ function log(e, msg) {
   render(); toast(msg || describe(e), e.t);
 }
 function toast(msg, t, undo) {
+  const pm = document.getElementById('packmsg'); if (pm && !t) pm.textContent = msg;
   document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
   const d = document.createElement('div'); d.className = 'toast';
   const e = t ? allEntries().find(x => x.t === t) : null;
@@ -837,8 +842,10 @@ async function act(a, v, el) {
     case 'flightfile': { recordEdit(f.commentsOverride || ''); return saveFile(`${fileBase()} Flight.json`, enc(flightFile(f, S.editLog)), 'application/json'); }
     case 'exportlog': return saveFile(`FTT Edit Log ${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`, enc(logFile(S.editLog)), 'application/json');
     case 'pickfile': {
-      const inp = document.createElement('input'); inp.type = 'file'; if (v === 'pdf') inp.accept = '.pdf,application/pdf';   // no filter for JSON: iOS greys out .json files when one is set
-      inp.onchange = () => inp.files[0] && openFile(inp.files[0]); inp.click(); return;
+      // iOS (Home Screen apps especially) may drop the change event of an input that isn't in the page, so attach it.
+      const inp = document.createElement('input'); inp.type = 'file'; inp.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+      document.body.appendChild(inp); setTimeout(() => inp.remove(), 10 * 60 * 1000); if (v === 'pdf') inp.accept = '.pdf,application/pdf';   // no filter for JSON: iOS greys out .json files when one is set
+      inp.addEventListener('change', () => { if (inp.files[0]) { toast(`Reading ${inp.files[0].name}…`); openFile(inp.files[0]); } inp.remove(); }); inp.click(); return;
     }
     case 'regen': f.commentsOverride = ''; recordEdit(''); return render();
     case 'pdf': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); return saveFile(`${fileBase()} Print.pdf`, buildPrintPdf(finalValues(), A)); }
