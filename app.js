@@ -77,6 +77,7 @@ function renderSetup() {
     <button class="tb ${S.night ? 'on' : ''}" data-a="night">Night</button>
     <button class="tb" data-a="pickfile" data-v="json">Open file</button>
     <button class="tb" id="drivebtn" data-a="drive">${driveLabel()}</button>
+    ${Drive.status().connected ? '<button class="tb" data-a="drafts">Drafts</button>' : ''}
     ${S.editLog?.length ? `<button class="tb" data-a="exportlog">Edit log (${S.editLog.length})</button>` : ''}
     ${S.history.length ? `<button class="tb" data-a="history">Saved (${S.history.length})</button>` : ''}</div>
   <div class="wrap">
@@ -555,13 +556,19 @@ function renderReview() {
     <div class="card"><h2>Comments page — final text (edit directly if needed)</h2>
       <textarea id="comments" style="min-height:360px;font-family:'Times New Roman',Times,serif" data-in="comments">${esc(f.commentsOverride || v.COMMENTS || '')}</textarea>
       ${f.commentsOverride ? '<button class="chip" data-a="regen" style="margin-top:8px">Discard my edits and regenerate</button>' : '<p class="note">Edits here are kept as typed. Changes above won\'t rewrite it after you edit.</p>'}</div>
-    <div class="card"><h2>Export</h2><div class="grid2"><button class="big" data-a="pdf">Print PDF</button><button class="big" data-a="official">Official form</button></div>
-      <p class="note">Print PDF opens on iPad/iPhone. The official form opens in Adobe on your Mac/PC for signing. ${ORG.sendTo ? `Send to: ${ORG.sendTo}${f.evalType.annual && ORG.sendToAnnual ? ', ' + ORG.sendToAnnual : ''}.` : ''}</p>
-      <div class="grid2" style="margin-top:10px"><button class="big ghost" data-a="flightfile">Save flight file (for the Mac)</button><button class="big ghost" data-a="pickfile" data-v="pdf">Import signed form from Adobe</button></div>
-      <p class="note">The flight file opens in this app on your Mac (Safari → Open file) to finish editing there. Importing the form you edited in Adobe brings your final comments back and logs the wording changes.</p>
-      <button class="big ghost" data-a="finishflight" style="margin-top:10px">Save to history and start a new flight</button>
-      <button class="big ghost del" data-a="delcurrent" style="margin-top:10px">Delete this flight</button>
-      <p class="note" id="drivenote">${driveNote()}</p></div>
+    <div class="card"><h2>Finish</h2>
+      <div class="grid2"><button class="big" data-a="savefinal">Save final PDF to Drive</button><button class="big" data-a="saveofficial">Save official form to Drive</button></div>
+      <button class="big ghost" data-a="tomac" style="margin-top:10px">Finish on the Mac (send to Drafts)</button>
+      <p class="note">${f.done ? `<b>Saved${f.done.final ? ' · final PDF' : ''}${f.done.official ? ' · official form' : ''}.</b> ` : ''}Final PDF → FTT/Final. Official form → FTT/Official forms. Finish on the Mac → FTT/Drafts; on the Mac open FTT in Safari and tap <b>Drafts</b>. ${ORG.sendTo ? `Send to: ${ORG.sendTo}${f.evalType.annual && ORG.sendToAnnual ? ', ' + ORG.sendToAnnual : ''}.` : ''}</p>
+      <p class="note" id="drivenote">${driveNote()}</p>
+      <div class="row" style="margin-top:10px">
+        <button class="chip" data-a="pdf">Open PDF here</button>
+        <button class="chip" data-a="official">Download official form</button>
+        <button class="chip" data-a="pickfile" data-v="pdf">Import signed form from Adobe</button>
+        <button class="chip" data-a="flightfile">Save flight file to device</button>
+      </div>
+      <button class="big ghost" data-a="finishflight" style="margin-top:12px">Done — start a new flight</button>
+      <button class="big ghost del" data-a="delcurrent" style="margin-top:10px">Delete this flight</button></div>
   </div>`;
 }
 
@@ -631,6 +638,26 @@ function deleteFlight(id) {
   Drive.trash(`draft:${id}`); Drive.trash(`final:${id}:`);
   if (S.editLog.length) queueLog(); else Drive.trash('editlog');
   if (S.flight?.id === id) { S.flight = newFlight(); S.screen = 'setup'; S.ui = {}; }
+}
+function toHistory(f) {
+  const ef = engineFlight(); const used = ef.sorties.reduce((x, s) => x + s.hours, 0);
+  const rec = { id: Date.now(), date: f.date, trainee: f.trainee, evalType: f.evalType, remaining: f.evalType.phase ? Math.round((ef.phaseHours.starting - used) * 10) / 10 : null, flight: f };
+  const i = S.history.findIndex(h => h.flight?.id === f.id);
+  if (i >= 0) S.history[i] = { ...rec, id: S.history[i].id }; else S.history.push(rec);
+}
+async function finalize(f, kind) {
+  recordEdit(f.commentsOverride || ''); const A = await getAssets();
+  const official = kind === 'official';
+  const b = official ? fillOfficialForm(A.template, A.meta, buildDatasets(finalValues(), A.skeleton, A.checks)) : buildPrintPdf(finalValues(), A);
+  const name = `${fileBase()} ${official ? 'Form' : 'Print'}.pdf`;
+  const firstFinish = !f.done;
+  f.done = { ...(f.done || {}), [official ? 'official' : 'final']: new Date().toISOString() };
+  toHistory(f); save();
+  if (!Drive.status().connected) { toast('Google Drive is not connected, so the file was saved to this device instead'); return saveFile(name, b); }
+  Drive.queue(`final:${f.id}:${official ? 'form' : 'print'}`, official ? 'Official forms' : 'Final', name, b, 'application/pdf');
+  queueDraft(f); if (firstFinish) Drive.move(`draft:${f.id}`, 'Drafts', 'Flight files'); queueLog();
+  render();
+  toast(navigator.onLine && Drive.status().signedIn ? `Saving ${official ? 'official form' : 'final PDF'} to Drive…` : `${official ? 'Official form' : 'Final PDF'} will upload to Drive when there is a connection`);
 }
 function queueDraft(f) { Drive.queue(`draft:${f.id}`, 'Drafts', `${fileBaseFor(f)} Flight.json`, flightFile(f, S.editLog), 'application/json'); }
 function queueLog() { if (S.editLog?.length) Drive.queue('editlog', 'Edit log', 'FTT Edit Log.json', logFile(S.editLog), 'application/json'); }
@@ -890,7 +917,7 @@ async function act(a, v, el) {
     case 'rec': f.recommendation = { ...f.recommendation, kind: v === 'null' ? null : v }; return render();
     case 'restrict': f.restrictions.text = v; return render();
     case 'rbox': f.restrictions.box = f.restrictions.box === v ? null : v; return render();
-    case 'flightfile': { recordEdit(f.commentsOverride || ''); queueDraft(f); queueLog(); return saveFile(`${fileBase()} Flight.json`, enc(flightFile(f, S.editLog)), 'application/json'); }
+    case 'flightfile': { recordEdit(f.commentsOverride || ''); return saveFile(`${fileBase()} Flight.json`, enc(flightFile(f, S.editLog)), 'application/json'); }
     case 'exportlog': return saveFile(`FTT Edit Log ${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`, enc(logFile(S.editLog)), 'application/json');
     case 'pickfile': {
       // iOS (Home Screen apps especially) may drop the change event of an input that isn't in the page, so attach it.
@@ -899,8 +926,29 @@ async function act(a, v, el) {
       inp.addEventListener('change', () => { if (inp.files[0]) { toast(`Reading ${inp.files[0].name}…`); openFile(inp.files[0]); } inp.remove(); }); inp.click(); return;
     }
     case 'regen': f.commentsOverride = ''; recordEdit(''); return render();
-    case 'pdf': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); const b = buildPrintPdf(finalValues(), A); Drive.queue(`final:${f.id}:print`, 'Final', `${fileBase()} Print.pdf`, b, 'application/pdf'); queueDraft(f); queueLog(); return saveFile(`${fileBase()} Print.pdf`, b); }
-    case 'official': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); const b = fillOfficialForm(A.template, A.meta, buildDatasets(finalValues(), A.skeleton, A.checks)); Drive.queue(`final:${f.id}:form`, 'Final', `${fileBase()} Form.pdf`, b, 'application/pdf'); queueDraft(f); queueLog(); return saveFile(`${fileBase()} Form.pdf`, b); }
+    case 'pdf': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); return saveFile(`${fileBase()} Print.pdf`, buildPrintPdf(finalValues(), A)); }
+    case 'official': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); return saveFile(`${fileBase()} Form.pdf`, fillOfficialForm(A.template, A.meta, buildDatasets(finalValues(), A.skeleton, A.checks))); }
+    case 'savefinal': return finalize(f, 'final');
+    case 'saveofficial': return finalize(f, 'official');
+    case 'tomac': {
+      recordEdit(f.commentsOverride || '');
+      if (!Drive.status().connected) return toast('Connect Google Drive first (pre-flight screen), or use "Save flight file to device"');
+      toHistory(f); queueDraft(f); queueLog(); save(); render();
+      return toast(navigator.onLine ? 'Sent to FTT/Drafts — open it on the Mac from Drafts' : 'Will go to FTT/Drafts when there is a connection');
+    }
+    case 'drafts': {
+      if (!Drive.status().connected) return toast('Connect Google Drive first');
+      if (!Drive.status().signedIn) return Drive.signIn();
+      sheet('<h3>Drafts in Google Drive</h3><p class="note">Loading…</p>');
+      let files; try { files = (await Drive.list('Drafts')).filter(x => /\.json$/i.test(x.name)); }
+      catch (e) { closeSheet(); return e.message === 'signin' ? Drive.signIn() : toast(`Couldn't list Drafts: ${e.message}`); }
+      closeSheet();
+      return sheet(`<h3>Drafts in Google Drive</h3>${files.length ? files.map(x => `<div class="hist"><span>${esc(x.name.replace(/\.json$/i, ''))}<br><small class="note">${esc(new Date(x.modifiedTime).toLocaleString())}</small></span><button class="tb ghost" data-a="opendraft" data-v="${esc(x.id)}">Open</button></div>`).join('') : '<p class="note">No drafts waiting. Use "Finish on the Mac" at the end of a flight.</p>'}<div class="actions"><button class="big ghost" data-a="close">Close</button></div>`);
+    }
+    case 'opendraft': {
+      try { const bytes = await Drive.download(v); closeSheet(); return openFile(new File([bytes], 'draft.json', { type: 'application/json' })); }
+      catch (e) { return toast(`Couldn't open the draft: ${e.message === 'signin' ? 'sign in again' : e.message}`); }
+    }
     case 'drive': {
       const d = Drive.status();
       if (!navigator.onLine) return toast(d.connected ? `${d.pending} file(s) will upload when there is a connection` : 'Connect Google Drive when you have a connection');
@@ -909,9 +957,7 @@ async function act(a, v, el) {
       return toast(d.error ? `Google Drive: ${d.error}` : 'Google Drive is up to date (FTT folder)');
     }
     case 'finishflight': {
-      const ef = engineFlight(); const used = ef.sorties.reduce((x, s) => x + s.hours, 0);
-      queueDraft(f); queueLog();
-      S.history.push({ id: Date.now(), date: f.date, trainee: f.trainee, evalType: f.evalType, remaining: f.evalType.phase ? Math.round((ef.phaseHours.starting - used) * 10) / 10 : null, flight: f });
+      toHistory(f); if (!f.done) queueDraft(f); queueLog();
       S.flight = newFlight(); S.screen = 'setup'; S.ui = {}; return render();
     }
   }
