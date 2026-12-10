@@ -1,12 +1,13 @@
-== CIFP Thu Dec 10 04:33:52 UTC 2026
+== CIFP Thu Dec 10 04:37:39 UTC 2026
 note: no Not_In_CIFP.xlsx in this cycle; uncoded approaches are left out
 3419 nav 666 airports 158 with deps 982 approaches 1765 fixes 344 KB
-== NASR Thu Dec 10 04:33:54 UTC 2026
+== NASR Thu Dec 10 04:37:40 UTC 2026
 cycle 2026-11-26
 2026/11/26 150 VORs 1475 holds 387 airports with runway ends 85 KB
-== Places Thu Dec 10 04:33:55 UTC 2026
-328 named lakes/reservoirs >= 1 km2
+== Places Thu Dec 10 04:37:42 UTC 2026
+948 named lake/reservoir pieces
+340 named lakes/reservoirs >= 1 km2
 gazetteer columns: ['USPS', 'GEOID', 'GEOIDFQ', 'ANSICODE', 'NAME', 'LSAD', 'FUNCSTAT', 'ALAND', 'AWATER', 'ALAND_SQMI', 'AWATER_SQMI', 'INTPTLAT', 'INTPTLONG']
 2025 gazetteer: 1382 CA places >= 0.8 sq mi
-7 landmark ranges/summits ['Mount Diablo', 'Mount Saint Helena', 'Snow Mountain', 'Mount Konocti', 'Lassen Peak', 'Mount Shasta', 'Sutter Buttes']
-328 lakes 1382 towns 7 peaks 262 KB
+7 landmark ranges/summits ['Mount Diablo', 'Mount Saint Helena', 'Mount Konocti', 'Lassen Peak', 'Mount Shasta', 'Snow Mountain', 'Sutter Buttes']
+340 lakes 1382 towns 7 peaks 308 KB
