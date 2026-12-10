@@ -66,7 +66,7 @@ for yr in (2025, 2024, 2023, 2022, 2021, 2020):
     try: raw = get(url, tries=1)
     except SystemExit: continue
     z = zipfile.ZipFile(io.BytesIO(raw)); txt = z.read(z.namelist()[0]).decode('latin-1')
-    rd = csv.reader(io.StringIO(txt), delimiter='\t'); hdr = [h.strip().lstrip('\ufeff').replace('ï»¿', '') for h in next(rd)]; ix = {h: i for i, h in enumerate(hdr)}
+    first = txt.split('\n', 1)[0]; rd = csv.reader(io.StringIO(txt), delimiter='|' if first.count('|') > first.count('\t') else '\t'); hdr = [h.strip().lstrip('\ufeff').replace('ï»¿', '') for h in next(rd)]; ix = {h: i for i, h in enumerate(hdr)}
     print('gazetteer columns:', hdr)
     for r in rd:
         if r[ix['USPS']].strip() != 'CA': continue

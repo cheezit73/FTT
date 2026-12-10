@@ -7,7 +7,7 @@ name: Refresh FAA and map data
 # Each part commits only when its output changed. tools/last_build.txt keeps the log of the last run.
 on:
   schedule:
-    - cron: '17 9 3 * *'
+    - cron: '17 9 * * 1'   # weekly, so a new 28-day FAA cycle is picked up within a week
   workflow_dispatch:
   push:
     paths: ['tools/build_nasr.py', 'tools/build_places.py', 'tools/build_approaches.py', '.github/workflows/faa-data.yml']
@@ -60,7 +60,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          for f in lib/approaches.js lib/nasr.js lib/places.js tools/last_build.txt; do [ -f "$f" ] && git add "$f"; done
+          for f in lib/approaches.js lib/nasr.js lib/places.js; do [ -f "$f" ] && git add "$f"; done
+          # the log goes in only with new data or when something failed, so quiet weeks make no commit
+          if ! git diff --cached --quiet || grep -qE 'Traceback|Error|failed' tools/last_build.txt; then git add tools/last_build.txt; fi
           git diff --cached --quiet && { echo "No change"; exit 0; }
           git commit -m "Data refresh: $(date -u +%Y-%m-%d)"
           git pull --rebase -q && git push
