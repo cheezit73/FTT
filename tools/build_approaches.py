@@ -78,8 +78,11 @@ for (apt, pid), p in procs.items():
 # Procedures published but not coded in the CIFP (Not_In_CIFP.xlsx): names only, plus fixes read from the charts.
 # Fixes read from the FAA charts (d-TPP cycle 2613) for approaches the CIFP does not code.
 SEED = {('KMHR', 'ILS 22L Y'): ['MOHOK', 'NANEY'], ('KSAC', 'VOR 2'): ['COUPS', 'SAC VOR'], ('KMCC', 'VOR/DME 34'): ['LIN VOR', 'KUZIE']}
-ws = openpyxl.load_workbook(io.BytesIO(z.read('Not_In_CIFP.xlsx'))).active
-for apt, pid in list(ws.iter_rows(values_only=True))[1:]:
+nic = [n for n in z.namelist() if n.lower().endswith('not_in_cifp.xlsx')]
+if not nic: print('note: no Not_In_CIFP.xlsx in this cycle; uncoded approaches are left out')
+ws_rows = list(openpyxl.load_workbook(io.BytesIO(z.read(nic[0]))).active.iter_rows(values_only=True))[1:] if nic else []
+for row in ws_rows:
+    apt, pid = (list(row) + [None, None])[:2]
     apt = str(apt or '').strip(); pid = str(pid or '').strip()
     if apt not in airports: continue
     nm = name(pid)
@@ -107,7 +110,8 @@ def depname(pid):
     return f'{m.group(1)} {m.group(2)}' if m else pid
 for (apt, pid), d in sids.items():
     if apt in airports: airports[apt]['deps'].append({'name': depname(pid), 'rwys': d['rwys'], 'trans': d['trans']})
-for apt, pid in list(ws.iter_rows(values_only=True))[1:]:
+for row in ws_rows:
+    apt, pid = (list(row) + [None, None])[:2]
     apt = str(apt or '').strip(); pid = str(pid or '').strip()
     if apt in airports and re.match(r'^[A-Z]+\d$', pid) and not any(x['name'] == depname(pid) for x in airports[apt]['deps']):
         airports[apt]['deps'].append({'name': depname(pid), 'rwys': [], 'trans': [], 'notCoded': True})
