@@ -1,10 +1,39 @@
-== CIFP Thu Dec 10 04:39:43 UTC 2026
+== CIFP Thu Dec 10 05:57:32 UTC 2026
 note: no Not_In_CIFP.xlsx in this cycle; using the list saved from cycle 261224
 3419 nav 666 airports 166 with deps 1036 approaches 1768 fixes 348 KB
-== NASR Thu Dec 10 04:39:44 UTC 2026
+== NASR Thu Dec 10 05:57:33 UTC 2026
 cycle 2026-11-26
-2026/11/26 150 VORs 1475 holds 387 airports with runway ends 85 KB
-== Places Thu Dec 10 04:39:46 UTC 2026
+APT DATA LAYOUT.pdf
+APT.zip
+APT_ARS.csv
+APT_ATT.csv
+APT_BASE.csv
+APT_CON.csv
+APT_CSV_DATA_STRUCTURE.csv
+APT_RMK.csv
+APT_RWY.csv
+APT_RWY_END.csv
+AWY DATA LAYOUT.pdf
+AWY.zip
+AWY_BASE.csv
+AWY_CSV_DATA_STRUCTURE.csv
+AWY_SEG_ALT.csv
+CSV_README.pdf
+HPF DATA LAYOUT.pdf
+HPF.zip
+HPF_BASE.csv
+HPF_CHRT.csv
+HPF_CSV_DATA_STRUCTURE.csv
+HPF_RMK.csv
+HPF_SPD_ALT.csv
+NAV DATA LAYOUT.pdf
+NAV.zip
+NAV_BASE.csv
+NAV_CKPT.csv
+NAV_CSV_DATA_STRUCTURE.csv
+NAV_RMK.csv
+2026/11/26 150 VORs 1475 holds 387 airports with runway ends 99 airways 103 KB
+== Places Thu Dec 10 05:57:35 UTC 2026
 948 named lake/reservoir pieces
 340 named lakes/reservoirs >= 1 km2
 gazetteer columns: ['USPS', 'GEOID', 'GEOIDFQ', 'ANSICODE', 'NAME', 'LSAD', 'FUNCSTAT', 'ALAND', 'AWATER', 'ALAND_SQMI', 'AWATER_SQMI', 'INTPTLAT', 'INTPTLONG']
