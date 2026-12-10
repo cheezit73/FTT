@@ -11,7 +11,10 @@ import { buildFormValues } from './lib/page1.js';
 import { buildPrintPdf } from './lib/pdf-print.js';
 import { buildDatasets, fillOfficialForm } from './lib/xfa-fill.js';
 import * as Drive from './lib/drive.js';
-import { parseLog, joinLogs, analyze as analyzeG1000, suggest as suggestG1000 } from './lib/g1000.js';
+import { parseLog, joinLogs, analyze as analyzeG1000, suggest as suggestG1000, allEntries as g1Entries, addEntry as g1AddEntry } from './lib/g1000.js';
+import { analyzeOps, suggestOps } from './lib/g1000ops.js';
+import { analyzeRoute, suggestRoute } from './lib/g1000ifr.js';
+import { limitsFor } from './lib/limits.js';
 import { nightMs } from './lib/sun.js';
 Drive.handleRedirect();
 
@@ -774,16 +777,20 @@ async function pickG1000(f) {
     if (!use.length) return toast(`None of those logs cover this flight (${new Date(win[0] + 2 * 3600000).toLocaleString()})`);
     const S = joinLogs(use); const r = analyzeG1000(S, { window: win });
     if (!r.legs.length) return toast('No flying found in those logs for this flight');
-    g1k = { sug: suggestG1000(r, S, f), files: use.map(L => L.name) };
+    const acft = AIRCRAFT.find(x => x.unit === f.aircraft), lim = limitsFor(acft), E = g1Entries(f);
+    let more = [];
+    try { more = more.concat(suggestOps(r, S, f, analyzeOps(S, r, lim), lim, g1AddEntry, E)); } catch (e) { console.warn('g1000 ops', e); }
+    try { more = more.concat(suggestRoute(analyzeRoute(S, r), f, E, g1AddEntry)); } catch (e) { console.warn('g1000 route', e); }
+    g1k = { sug: suggestG1000(r, S, f).concat(more), files: use.map(L => L.name) };
     showG1000();
   });
   inp.click();
 }
 function showG1000() {
-  const G = { log: 'Corrections to your log', new: 'In the data but not in your log', acs: 'ACS standards check (Commercial / Instrument ACS)', hours: 'Flight time' };
+  const G = { log: 'Corrections to your log', new: 'In the data but not in your log', ifr: 'IFR route flown', acs: 'ACS standards check (Commercial / Instrument ACS)', ops: 'Limits, speeds and procedures (flight manual)', hours: 'Flight time' };
   const rows = Object.entries(G).map(([k, title]) => {
     const list = g1k.sug.filter(x => x.group === k); if (!list.length) return '';
-    return `<h4 class="g1h">${title}</h4>` + list.map(x => `<label class="g1row"><input type="checkbox" data-g1="${x.id}" ${x.on ? 'checked' : ''}>
+    return `<h4 class="g1h">${title}</h4>` + list.map(x => `<label class="g1row">${x.info ? '<span class="g1i">ℹ︎</span>' : `<input type="checkbox" data-g1="${x.id}" ${x.on ? 'checked' : ''}>`}
       <span><span><b>${esc(x.label)}</b>${x.grade ? ` <i class="g1g">grade ${esc(x.grade)}</i>` : ''}</span><small>${esc(x.detail)}${x.ref ? `\n${esc(x.ref)}` : ''}</small></span></label>`).join('');
   }).join('');
   sheet(`<h3>G1000 data</h3><p class="note">${esc(g1k.files.join(', '))}. Tick what to use; nothing changes until you tap Apply.</p>
