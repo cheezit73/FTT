@@ -1,0 +1,54 @@
+name: Data samples (one-off)
+# Downloads the FAA NASR CSVs and the USGS place-name file for California, and commits a small sample of each
+# (column headers plus the rows near the training area) so the data builders can be written against the real format.
+on:
+  push:
+    paths: ['.github/workflows/data-samples.yml', 'tools/samples/run']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and sample
+        run: |
+          set -x
+          mkdir -p /tmp/d tools/samples
+          exec > >(tee tools/samples/log.txt) 2>&1
+          # NASR: the newest cycle that has started
+          today=$(date -u +%Y-%m-%d)
+          idx=$(curl -fsSL https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/ || true)
+          cyc=$(echo "$idx" | grep -oE 'NASR_Subscription/20[0-9]{2}-[0-9]{2}-[0-9]{2}' | grep -oE '20[0-9-]{8}' | sort -u | awk -v t="$today" '$1<=t' | tail -1)
+          echo "cycle=$cyc"
+          d=$(date -u -d "$cyc" +%d_%b_%Y)
+          for g in NAV HPF APT FIX; do
+            curl -fsSL -o /tmp/d/$g.zip "https://nfdc.faa.gov/webContent/28DaySub/extra/${d}_${g}_CSV.zip" && unzip -o -q /tmp/d/$g.zip -d /tmp/d/$g || echo "FAILED $g"
+            ls -la /tmp/d/$g || true
+          done
+          for f in /tmp/d/NAV/*.csv /tmp/d/HPF/*.csv /tmp/d/APT/APT_RWY*.csv /tmp/d/APT/APT_BASE.csv /tmp/d/FIX/FIX_BASE.csv; do
+            [ -f "$f" ] || continue
+            b=$(basename "$f" .csv)
+            { head -1 "$f"; grep -E '"(SAC|MCC|LIN|MYV|ILA|ECA|AUN|KAUN|MOHOK|DAMYN|CITXU)"' "$f" | head -12; } > tools/samples/$b.csv
+          done
+          # USGS GNIS California
+          curl -fsSL "https://prd-tnm.s3.amazonaws.com/?prefix=StagedProducts/GeographicNames/DomesticNames/" -o /tmp/d/list.xml || true
+          grep -oE '<Key>[^<]*</Key>' /tmp/d/list.xml | head -80 > tools/samples/gnis_keys.txt || true
+          key=$(grep -oE '<Key>[^<]*_CA[^<]*\.zip</Key>' /tmp/d/list.xml | sed 's/<[^>]*>//g' | head -1)
+          echo "gnis key=$key"
+          if [ -n "$key" ]; then
+            curl -fsSL -o /tmp/d/gnis.zip "https://prd-tnm.s3.amazonaws.com/$key" && unzip -o -q /tmp/d/gnis.zip -d /tmp/d/gnis
+            ls -la /tmp/d/gnis
+            g=$(ls /tmp/d/gnis/*.txt | head -1)
+            { head -1 "$g"; grep -E 'Folsom Lake|Sutter Buttes|Camp Far West|Lake Oroville|Englebright' "$g" | head -20; } > tools/samples/gnis_sample.txt
+            cut -d'|' -f3 "$g" | sort | uniq -c | sort -rn > tools/samples/gnis_classes.txt
+          fi
+      - name: Commit samples
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add tools/samples
+          git commit -m "Data samples" || exit 0
+          git pull --rebase -q && git push
