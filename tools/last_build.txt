@@ -1,24 +1,14 @@
-== CIFP Thu Dec 10 04:28:43 UTC 2026
-Traceback (most recent call last):
-  File "/home/runner/work/FTT/FTT/tools/build_approaches.py", line 81, in <module>
-    ws = openpyxl.load_workbook(io.BytesIO(z.read('Not_In_CIFP.xlsx'))).active
-                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/zipfile/__init__.py", line 1610, in read
-    with self.open(name, "r", pwd) as fp:
-         ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/zipfile/__init__.py", line 1647, in open
-    zinfo = self.getinfo(name)
-            ^^^^^^^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/zipfile/__init__.py", line 1575, in getinfo
-    raise KeyError(
-KeyError: "There is no item named 'Not_In_CIFP.xlsx' in the archive"
-== NASR Thu Dec 10 04:28:45 UTC 2026
+== CIFP Thu Dec 10 04:30:53 UTC 2026
+note: no Not_In_CIFP.xlsx in this cycle; uncoded approaches are left out
+3419 nav 666 airports 158 with deps 982 approaches 1765 fixes 344 KB
+== NASR Thu Dec 10 04:30:55 UTC 2026
 cycle 2026-11-26
 2026/11/26 150 VORs 1475 holds 387 airports with runway ends 85 KB
-== Places Thu Dec 10 04:28:46 UTC 2026
+== Places Thu Dec 10 04:30:57 UTC 2026
 328 named lakes/reservoirs >= 1 km2
+gazetteer columns: ['USPS|GEOID|GEOIDFQ|ANSICODE|NAME|LSAD|FUNCSTAT|ALAND|AWATER|ALAND_SQMI|AWATER_SQMI|INTPTLAT|INTPTLONG']
 Traceback (most recent call last):
-  File "/home/runner/work/FTT/FTT/tools/build_places.py", line 71, in <module>
+  File "/home/runner/work/FTT/FTT/tools/build_places.py", line 72, in <module>
     if r[ix['USPS']].strip() != 'CA': continue
          ~~^^^^^^^^
 KeyError: 'USPS'
