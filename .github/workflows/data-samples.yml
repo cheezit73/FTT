@@ -35,6 +35,11 @@ jobs:
           cut -d, -f18 /tmp/d/FIX/FIX_BASE.csv | sort | uniq -c | sort -rn | head -20 > tools/samples/fix_use_codes.txt
           awk -F, '$4=="\"CA\""' /tmp/d/FIX/FIX_BASE.csv | grep -E 'VFR|"VP' | head -40 > tools/samples/fix_vfr_ca.csv
           head -3 /tmp/d/FIX/FIX_CHRT.csv > tools/samples/FIX_CHRT.csv; cut -d, -f6- /tmp/d/FIX/FIX_CHRT.csv | sort | uniq -c | sort -rn | head -30 >> tools/samples/FIX_CHRT.csv
+          # NHD (USGS hydrography): which layers, and a test query for big named lakes near Auburn
+          curl -fsSL "https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer?f=json" | python3 -c "import json,sys; d=json.load(sys.stdin); [print(l['id'], l['name']) for l in d.get('layers',[])]" > tools/samples/nhd_layers.txt || echo nhd-fail
+          for L in 9 10 11 12; do
+            curl -fsSL -G "https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/$L/query" --data-urlencode "where=gnis_name LIKE '%Folsom%'" --data-urlencode "geometry=-121.5,38.5,-120.8,39.2" --data-urlencode "geometryType=esriGeometryEnvelope" --data-urlencode "inSR=4326" --data-urlencode "outFields=*" --data-urlencode "returnGeometry=false" --data-urlencode "f=json" | head -c 3000 > tools/samples/nhd_q_$L.json || true
+          done
           # USGS GNIS California
           curl -fsSL "https://prd-tnm.s3.amazonaws.com/?prefix=StagedProducts/GeographicNames/DomesticNames/" -o /tmp/d/list.xml || true
           grep -oE '<Key>[^<]*</Key>' /tmp/d/list.xml | head -80 > tools/samples/gnis_keys.txt || true
@@ -46,6 +51,8 @@ jobs:
             g=$(find /tmp/d/gnis -name "*.txt" | head -1); echo "gnis file $g"
             { head -1 "$g"; grep -E 'Folsom Lake|Sutter Buttes|Camp Far West|Lake Oroville|Englebright' "$g" | head -20; } > tools/samples/gnis_sample.txt
             cut -d'|' -f3 "$g" | sort | uniq -c | sort -rn > tools/samples/gnis_classes.txt
+            awk -F'|' '$3=="Civil" || $3=="Census"' "$g" | grep -E '\|(Placer|Sacramento|Sutter|Yuba|Nevada|El Dorado|Butte)\|' | head -60 > tools/samples/gnis_civil.txt
+            grep -E '\|(Lake|Reservoir)\|' "$g" | grep -E 'Folsom|Oroville|Camp Far West|Englebright|Rollins|Natoma|Collins|Bullards' | head -20 > tools/samples/gnis_lakes.txt
           fi
       - name: Commit samples
         if: always()
