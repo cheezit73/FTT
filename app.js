@@ -2,7 +2,7 @@
 import { APPROACH_DB } from './lib/approaches.js';
 import { checklistSummary } from './lib/closing.js';
 import { loadPack, installPack, packAssets, PACK, PACK_KIND } from './lib/appdata.js';
-import { placeFor, nearestAirports, nearestNav, nearestCities, distNM } from './lib/gps.js';
+import { placeFor, nearestAirports, nearestNav, nearestCities, distNM, runwayDetect } from './lib/gps.js';
 import { FLIGHT_KIND, LOG_KIND, flightFile, logFile, logEdit, mergeEdits, readOfficialForm, KINDS } from './lib/handoff.js';
 import { FLOW, ROSTER, AIRCRAFT, PLACES, GROUND_TOPICS, groundParagraph, OTHER_PICKS, UNIT_HOME, AVIONICS, APPROACHES, APPROACH_AIRPORT,
   FIXES, MODES, ENDS, EPS, INSTRUCTOR, CHECKLISTS, ORG } from './lib/data.js';
@@ -184,12 +184,16 @@ function padFor(seg, tabName, type) {
   const t = FLOW[seg].find(x => x.tab === tabName); const ti = FLOW[seg].indexOf(t); const failed = S.ui.failures;
   const label = x => esc(cap(x.replace(/^an? /, '')));
   return t.groups.map((g, gi) => {
-    if (g.g === 'EPS') return `<div class="grp">${type === 'NONE' ? 'General' : esc(type)} emergencies</div><div class="taps">${EPS[type].map(n =>
-      `<button class="tap" data-a="ep" data-v="${esc(n)}">${label(n)}</button>`).join('')}</div>`;
+    if (g.g === 'EPS') return `<div class="grp">${type === 'NONE' ? 'General' : esc(type)} emergencies</div><div class="taps">${EPS[type].map(n => {
+      // green: done right with the checklist · amber: done right, no checklist follow-up · red: not done correctly
+      const done = allEntries().filter(e => e.type === 'ep' && e.name === n); const last = done.at(-1);
+      const cls = !last ? '' : last.outcome === 'issue' ? 'dn-red' : last.cl === 'no' ? 'dn-amber' : 'dn-green';
+      return `<button class="tap ${cls}" data-a="ep" data-v="${esc(n)}">${label(n)}${done.length ? `<i class="dn">${done.length > 1 ? done.length : ''}✓</i>` : ''}</button>`; }).join('')}</div>`;
     if (g.g === 'FAILS') return `<div class="grp">Failures${AVIONICS[type].label ? ' · ' + esc(AVIONICS[type].label) : ''} — tap to fail, tap again to restore</div><div class="taps">${AVIONICS[type].fails.map(x =>
       `<button class="tap ${failed[x] ? 'hot' : ''}" data-a="failtoggle" data-v="${esc(x)}">${failed[x] ? 'Restore ' : ''}${esc(x)}</button>`).join('')}</div>`;
-    return `<div class="grp">${esc(g.g)}</div><div class="taps">${g.items.map((it, ii) =>
-      `<button class="tap" data-a="flow" data-v="${seg}:${ti}:${gi}:${ii}">${esc(it.label)}</button>`).join('')}</div>`;
+    return `<div class="grp">${esc(g.g)}</div><div class="taps">${g.items.map((it, ii) => {
+      const n = allEntries().filter(e => e.btn === `${seg}:${it.label}`).length;
+      return `<button class="tap ${n ? 'dn-green' : ''}" data-a="flow" data-v="${seg}:${ti}:${gi}:${ii}">${esc(it.label)}${n ? `<i class="dn">${n > 1 ? n : ''}✓</i>` : ''}</button>`; }).join('')}</div>`;
   }).join('');
 }
 
@@ -236,23 +240,45 @@ function startGPS() {
 }
 const gpsFresh = () => GPS.fix && Date.now() - GPS.fix.t < 30000 && (GPS.fix.acc == null || GPS.fix.acc < 300);
 /** Which kind of place an entry references (the instructor's rules). */
-function kindFor(e) {
+function kindFor(e, seg = S.ui?.segment) {
   if (['pattern', 'landing', 'depart', 'dp', 'visual', 'approach', 'approachEnd', 'clearance'].includes(e.type)) return 'airport';
+  const k = kindForVfr(e);
+  // IFR side: only airports and IFR navaids / fixes (lost comms keeps its own navaid reference)
+  return (e.section || seg) === 'IFR' && ['ep', 'airwork'].includes(k) ? 'ifr' : k;
+}
+function kindForVfr(e) {
   if (e.type === 'ep' || e.type === 'failure') return 'ep';
   if (e.type === 'scenario') return /lost comm/i.test(e.name) ? 'nav' : /unusual attitude|IIMC/i.test(e.name) ? 'airwork' : 'ep';
   if (e.type === 'maneuvers' && e.items.some(x => /density altitude/i.test(x))) return 'airport';
   return 'airwork';
 }
 /** Each fix: in GPS mode, move the location (and runway on the ground) when the place changes. */
+const RWY_WINDOW = 180000;   // a takeoff/landing tap gets the runway seen up to 3 minutes before or after it
+function noteRunway() {
+  const ui = S.ui; const d = runwayDetect(GPS.fix); if (!d) return false;
+  const log = ui.rwyLog ??= []; const last = log.at(-1); const now = Date.now();
+  if (last && last.apt === d.apt && last.rwy === d.rwy && now - last.t < 30000) last.t = now; else log.push({ ...d, t: now });
+  while (log.length > 30) log.shift();
+  // entries already tapped without a runway (tap came before the roll)
+  let fixed = false;
+  for (const e of sortie().entries) if (['depart', 'pattern', 'landing'].includes(e.type) && !e.rwy && (!e.apt || e.apt === d.apt) && Math.abs(now - e.t) < RWY_WINDOW) { e.rwy = d.rwy; if (!e.apt) e.apt = d.apt; fixed = true; }
+  if (fixed) save();
+  const changed = ui.rwy !== d.rwy; ui.rwy = d.rwy; return changed || fixed;
+}
+function recentRunway(e) {
+  const now = Date.now(); const L = (S.ui.rwyLog || []).filter(x => now - x.t < RWY_WINDOW && (!e.apt || e.apt === x.apt));
+  return L.at(-1) || null;
+}
 function onFix() {
   const ui = S.ui; if (S.screen !== 'fly' || !ui || ui.gpsAuto === false || !gpsFresh()) return renderLocBar();
+  const rwyChanged = noteRunway();
   const p = placeFor(GPS.fix); if (!p) return renderLocBar();
   if (!p.loc) { renderLocBar(); return refreshClRow(); }
   let changed = false;
   if (p.loc !== ui.loc || !!p.gnd !== !!ui.gnd) { ui.loc = p.loc; ui.gnd = !!p.gnd; if (!p.gnd && p.phase !== 'pattern') ui.rwy = ''; changed = true; }
   if (p.rwy && p.rwy !== ui.rwy) { ui.rwy = p.rwy; changed = true; }
   ui.gpsPhase = p.phase;
-  if (changed) render(); else { renderLocBar(); refreshClRow(); }
+  if (changed || rwyChanged) render(); else { renderLocBar(); refreshClRow(); }
 }
 function renderLocBar() {
   const b = document.querySelector('.locbtn'); if (!b || !S.ui) return;
@@ -364,7 +390,11 @@ function log(e, msg) {
   segMark(ui.segment);
   if (!e.section) e.section = ui.segment;
   if (ui.gnd && e.loc === ui.loc) e.gnd = true;
-  if (['depart', 'pattern', 'landing'].includes(e.type) && ui.rwy && !e.rwy && (!e.apt || e.apt === ui.loc)) e.rwy = ui.rwy;
+  if (['depart', 'pattern', 'landing'].includes(e.type) && !e.rwy) {
+    const rr = recentRunway(e);
+    if (rr) { e.rwy = rr.rwy; if (!e.apt) e.apt = rr.apt; } else if (ui.rwy && (!e.apt || e.apt === ui.loc)) e.rwy = ui.rwy;
+  }
+  if (ui.btnPending && Date.now() - ui.btnPending.t < 120000) { e.btn = ui.btnPending.key; } ui.btnPending = null;
   if (['hold', 'navtrack', 'dp'].includes(e.type) || (e.type === 'approach' && e.how === 'pilot nav')) { if (navGreen()) e.nav = 'green'; }
   if (/trim runaway/i.test(e.name || '')) ui.failures['autopilot and flight director'] = true;  // the EP pulls the AP breaker: AP and FD are both lost until restored
   if (!F().started) F().started = e.t;
@@ -376,7 +406,7 @@ function toast(msg, t, undo) {
   document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
   const d = document.createElement('div'); d.className = 'toast';
   const e = t ? allEntries().find(x => x.t === t) : null;
-  const ep = e && e.type === 'ep' ? `<button data-a="epcl" data-k="yes" data-v="${t}">✓ Checklist</button><button data-a="epcl" data-k="no" data-v="${t}">✗ No checklist</button>` : '';
+  const ep = e && e.type === 'ep' ? `<button data-a="epcl" data-k="yes" data-v="${t}">✓ Checklist</button><button data-a="epcl" data-k="no" data-v="${t}">✗ No checklist</button><button data-a="epcl" data-k="bad" data-v="${t}">✗ Not done right</button>` : '';
   d.innerHTML = undo ? `<span>${esc(msg)}</span><button data-a="${undo}">Undo</button>`
     : t ? `<span>Logged: ${esc(msg)}</span>${ep}<button data-a="edit" data-v="${t}">+ Note</button>` : `<span>${esc(msg)}</span>`;
   const lg = document.querySelector('.log'); if (lg) d.style.bottom = `${lg.getBoundingClientRect().height + (window.innerWidth <= 600 ? 76 : 12)}px`;
@@ -642,21 +672,26 @@ function flightPlace(f) {
   for (const s of f.sorties) for (const e of s.entries) { const a = APPROACH_DB.airports[e.apt || e.loc]; if (a) return a; }
   return APPROACH_DB.airports.KAUN;
 }
+function groundHours(f) {   // ground instruction: 0.5 for the first topic, 0.3 for each one after
+  const n = f.ground.length + (f.groundText?.trim() && !f.ground.length ? 1 : 0);
+  return n ? Math.round((0.5 + 0.3 * (n - 1)) * 10) / 10 : undefined;
+}
 function autoHours(f) {
+  const g = groundHours(f); const gh = g != null ? { ground: g } : {};
   const total = f.sorties.reduce((a, s) => a + Number(s.hours || 0), 0); const L = f.segLog || [];
-  if (!total || L.length < 2) return {};
+  if (!total || L.length < 2) return gh;
   const p = flightPlace(f); const ms = { cd: 0, cn: 0, hd: 0, hn: 0 };
   for (let i = 0; i < L.length - 1; i++) {
     if (L[i].seg === 'END') continue; const a = L[i].t, b = L[i + 1].t; if (b <= a) continue;
     const n = p ? nightMs(a, b, p.lat, p.lon, NIGHT_RULE) : (f.night ? b - a : 0); const d = b - a - n;
     if (L[i].seg === 'IFR') { ms.hd += d; ms.hn += n; } else { ms.cd += d; ms.cn += n; }
   }
-  const all = ms.cd + ms.cn + ms.hd + ms.hn; if (!all) return {};
+  const all = ms.cd + ms.cn + ms.hd + ms.hn; if (!all) return gh;
   // tenths: first contact vs hood (so the hood total matches the time on the IFR side), then day vs night inside each
   const tenths = Math.round(total * 10); const hoodT = Math.round((ms.hd + ms.hn) / all * tenths); const conT = tenths - hoodT;
   const split = (t, d, n) => { const nt = d + n ? Math.round(n / (d + n) * t) : 0; return [t - nt, nt]; };
   const [cd, cn] = split(conT, ms.cd, ms.cn), [hd, hn] = split(hoodT, ms.hd, ms.hn);
-  return { contactDay: cd / 10, contactNight: cn / 10, hoodDay: hd / 10, hoodNight: hn / 10 };
+  return { ...gh, contactDay: cd / 10, contactNight: cn / 10, hoodDay: hd / 10, hoodNight: hn / 10 };
 }
 
 function engineFlight() {
@@ -886,6 +921,7 @@ async function act(a, v, el) {
     case 'seg': ui.segment = v; if (f.started) segMark(v); return render();
     case 'flow': {
       const [sg, ti, gi, ii] = v.split(':'); const it = FLOW[sg][Number(ti)].groups[Number(gi)].items[Number(ii)];
+      ui.btnPending = { key: `${sg}:${it.label}`, t: Date.now() };
       if (it.sheet) return openSheet(it.sheet);
       if (it.to) {
         const departed = sortie().entries.some(e => e.type === 'depart');
@@ -893,10 +929,10 @@ async function act(a, v, el) {
       }
       return log(structuredClone(it.e));
     }
-    case 'man': if (v === 'IIMC') return log({ type: 'iimc' });
+    case 'man': ui.btnPending = null; if (v === 'IIMC') return log({ type: 'iimc' });
       return log(v.startsWith('a ') || v.startsWith('an ') || el.dataset.g === 'Pattern' ? { type: 'pattern', items: [v] } : { type: 'maneuvers', items: [v] });
-    case 'ep': return log({ type: 'ep', name: v });
-    case 'scen': return log({ type: 'scenario', name: v });
+    case 'ep': ui.btnPending = null; return log({ type: 'ep', name: v });
+    case 'scen': ui.btnPending = null; return log({ type: 'scenario', name: v });
     case 'failtoggle': {
       const on = !ui.failures[v]; ui.failures[v] = on;
       if (on) return log({ type: 'failure', system: v, action: 'fail', pp: AVIONICS[acType()].partial.includes(v) });
@@ -956,7 +992,7 @@ async function act(a, v, el) {
     }
     case 'clundo': f.checklist?.marks.pop(); document.querySelector('.toast')?.remove(); return render();
     case 'epcl2': { const e = allEntries().find(x => x.t === Number(v)); if (e) e.cl = e.cl === el.dataset.k ? undefined : el.dataset.k; return openSheet('edit', v); }
-    case 'epcl': { const e = allEntries().find(x => x.t === Number(v)); if (e) e.cl = el.dataset.k; document.querySelector('.toast')?.remove(); return render(); }
+    case 'epcl': { const e = allEntries().find(x => x.t === Number(v)); if (e) { if (el.dataset.k === 'bad') e.outcome = 'issue'; else { e.cl = el.dataset.k; if (e.outcome === 'issue') delete e.outcome; } } document.querySelector('.toast')?.remove(); save(); return render(); }
     case 'logdp': {
       if (!draft.name) return; closeSheet();
       return log({ type: 'dp', apt: draft.apt || '', name: draft.name, rwy: draft.rwy || '', trans: draft.trans || '', section: 'IFR' });

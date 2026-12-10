@@ -13,7 +13,7 @@ airports, fixes, rwys, sids = {}, {}, collections.defaultdict(list), collections
 for l in L:
     if l.startswith('SUSAP ') and l[12] == 'A' and l[10:12] == 'K2':
         el = l[56:61].strip()
-        airports[l[6:10].strip()] = {'name': l[93:123].strip().title(), 'lat': dms(l[32:41]), 'lon': dms(l[41:51]), 'elev': int(el) if el.lstrip('-').isdigit() else 0, 'approaches': [], 'deps': []}
+        airports[l[6:10].strip()] = {'name': l[93:123].strip().title(), 'lat': dms(l[32:41]), 'lon': dms(l[41:51]), 'elev': int(el) if el.lstrip('-').isdigit() else 0, 'use': l[80], 'approaches': [], 'deps': []}
     if l.startswith('SUSAP ') and l[12] == 'G' and l[10:12] == 'K2' and l[13:15] == 'RW':
         r = l[15:18].strip().lstrip('0')
         if r and r not in rwys[l[6:10].strip()]: rwys[l[6:10].strip()].append(r)
