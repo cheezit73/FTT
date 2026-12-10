@@ -1,5 +1,5 @@
 """Build lib/approaches.js from the FAA CIFP (ARINC 424 v18) for California (ICAO region K2)."""
-import sys, json, re, zipfile, io, collections, openpyxl
+import sys, os, json, re, zipfile, io, collections, openpyxl
 zpath, out = sys.argv[1], sys.argv[2]
 z = zipfile.ZipFile(zpath)
 L = io.TextIOWrapper(z.open('FAACIFP18'), encoding='latin-1').read().splitlines()
@@ -79,8 +79,16 @@ for (apt, pid), p in procs.items():
 # Fixes read from the FAA charts (d-TPP cycle 2613) for approaches the CIFP does not code.
 SEED = {('KMHR', 'ILS 22L Y'): ['MOHOK', 'NANEY'], ('KSAC', 'VOR 2'): ['COUPS', 'SAC VOR'], ('KMCC', 'VOR/DME 34'): ['LIN VOR', 'KUZIE']}
 nic = [n for n in z.namelist() if n.lower().endswith('not_in_cifp.xlsx')]
-if not nic: print('note: no Not_In_CIFP.xlsx in this cycle; uncoded approaches are left out')
-ws_rows = list(openpyxl.load_workbook(io.BytesIO(z.read(nic[0]))).active.iter_rows(values_only=True))[1:] if nic else []
+# Not every CIFP zip carries the list, so the last one seen is kept in tools/not_in_cifp.json and used when it's missing.
+NIC_SAVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'not_in_cifp.json')
+if nic:
+    ws_rows = [[str(c or '').strip() for c in (list(r) + [None, None])[:2]] for r in list(openpyxl.load_workbook(io.BytesIO(z.read(nic[0]))).active.iter_rows(values_only=True))[1:]]
+    json.dump({'cycle': cycle.group(1) if cycle else '', 'rows': ws_rows}, open(NIC_SAVE, 'w'), separators=(',', ':'))
+elif os.path.exists(NIC_SAVE):
+    saved = json.load(open(NIC_SAVE)); ws_rows = saved['rows']
+    print(f"note: no Not_In_CIFP.xlsx in this cycle; using the list saved from cycle {saved['cycle']}")
+else:
+    ws_rows = []; print('note: no Not_In_CIFP.xlsx and no saved list; uncoded approaches are left out')
 for row in ws_rows:
     apt, pid = (list(row) + [None, None])[:2]
     apt = str(apt or '').strip(); pid = str(pid or '').strip()

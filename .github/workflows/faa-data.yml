@@ -60,7 +60,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          for f in lib/approaches.js lib/nasr.js lib/places.js; do [ -f "$f" ] && git add "$f"; done
+          for f in lib/approaches.js lib/nasr.js lib/places.js tools/not_in_cifp.json; do [ -f "$f" ] && git add "$f"; done
           # the log goes in only with new data or when something failed, so quiet weeks make no commit
           if ! git diff --cached --quiet || grep -qE 'Traceback|Error|failed' tools/last_build.txt; then git add tools/last_build.txt; fi
           git diff --cached --quiet && { echo "No change"; exit 0; }
