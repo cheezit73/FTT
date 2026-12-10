@@ -1,11 +1,16 @@
-name: Refresh FAA approach data
+name: Refresh FAA and map data
 
-# Runs once a month (the FAA publishes a new CIFP every 28 days) and can be run by hand
-# from the Actions tab. If the FAA data changed, it commits a new lib/approaches.js.
+# Runs once a month and can be run by hand from the Actions tab (or by changing a builder in tools/).
+#   CIFP   (FAA, every 28 days)  -> lib/approaches.js   airports, runways, approaches, departures, navaids, fixes
+#   NASR   (FAA, every 28 days)  -> lib/nasr.js         VOR frequencies, published holds, runway ends with true headings
+#   Places (USGS / Census)       -> lib/places.js       lakes with outlines, towns, landmark buttes
+# Each part commits only when its output changed. tools/last_build.txt keeps the log of the last run.
 on:
   schedule:
     - cron: '17 9 3 * *'
   workflow_dispatch:
+  push:
+    paths: ['tools/build_nasr.py', 'tools/build_places.py', 'tools/build_approaches.py', '.github/workflows/faa-data.yml']
 
 permissions:
   contents: write
@@ -19,25 +24,43 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install openpyxl
-      - name: Find the current CIFP cycle
-        id: find
+      - name: CIFP
+        continue-on-error: true
         run: |
+          exec > >(tee -a tools/last_build.txt) 2>&1
+          : > tools/last_build.txt; echo "== CIFP $(date -u)"
           page=$(curl -fsSL https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/download/)
           today=$(date -u +%y%m%d)
           url=$(echo "$page" | grep -oE 'https?://[^"]*CIFP_[0-9]{6}\.zip' | sort -u | while read u; do
                   c=$(echo "$u" | grep -oE '[0-9]{6}'); [ "$c" -le "$today" ] && echo "$c $u"; done | sort | tail -1 | cut -d' ' -f2)
           [ -n "$url" ] || { echo "No CIFP link found on the FAA page"; exit 1; }
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "file=$(basename "$url")" >> "$GITHUB_OUTPUT"
-      - name: Download and build
+          mkdir -p /tmp/cifp; curl -fsSL -o "/tmp/cifp/$(basename "$url")" "$url"
+          python3 -I tools/build_approaches.py "/tmp/cifp/$(basename "$url")" lib/approaches.js
+      - name: NASR
+        continue-on-error: true
         run: |
-          mkdir -p /tmp/cifp
-          curl -fsSL -o "/tmp/cifp/${{ steps.find.outputs.file }}" "${{ steps.find.outputs.url }}"
-          python3 -I tools/build_approaches.py "/tmp/cifp/${{ steps.find.outputs.file }}" lib/approaches.js
+          exec > >(tee -a tools/last_build.txt) 2>&1
+          echo "== NASR $(date -u)"
+          today=$(date -u +%Y-%m-%d)
+          idx=$(curl -fsSL https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/)
+          cyc=$(echo "$idx" | grep -oE 'NASR_Subscription/20[0-9]{2}-[0-9]{2}-[0-9]{2}' | grep -oE '20[0-9-]{8}' | sort -u | awk -v t="$today" '$1<=t' | tail -1)
+          [ -n "$cyc" ] || { echo "No NASR cycle found"; exit 1; }
+          d=$(date -u -d "$cyc" +%d_%b_%Y); echo "cycle $cyc"
+          mkdir -p /tmp/nasr
+          for g in NAV HPF APT; do curl -fsSL -o /tmp/nasr/$g.zip "https://nfdc.faa.gov/webContent/28DaySub/extra/${d}_${g}_CSV.zip"; unzip -o -q /tmp/nasr/$g.zip -d /tmp/nasr; done
+          python3 -I tools/build_nasr.py /tmp/nasr lib/nasr.js
+      - name: Places
+        continue-on-error: true
+        run: |
+          exec > >(tee -a tools/last_build.txt) 2>&1
+          echo "== Places $(date -u)"
+          python3 -I tools/build_places.py /tmp/places lib/places.js
       - name: Commit if changed
+        if: always()
         run: |
-          if git diff --quiet lib/approaches.js; then echo "No change"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          git commit -am "FAA data: ${{ steps.find.outputs.file }}"
-          git push
+          git add lib/approaches.js lib/nasr.js lib/places.js tools/last_build.txt
+          git diff --cached --quiet && { echo "No change"; exit 0; }
+          git commit -m "Data refresh: $(date -u +%Y-%m-%d)"
+          git pull --rebase -q && git push
