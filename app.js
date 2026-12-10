@@ -12,6 +12,7 @@ import { buildPrintPdf } from './lib/pdf-print.js';
 import { buildDatasets, fillOfficialForm } from './lib/xfa-fill.js';
 import * as Drive from './lib/drive.js';
 import { parseLog, joinLogs, analyze as analyzeG1000, suggest as suggestG1000 } from './lib/g1000.js';
+import { nightMs } from './lib/sun.js';
 Drive.handleRedirect();
 
 {
@@ -590,7 +591,7 @@ function renderReview() {
       ${f.sorties.map((s, i) => `<label class="f">${f.sorties.length > 1 ? `Flight ${i + 1} hours` : 'Flight hours (used)'}</label><input type="number" step="0.1" inputmode="decimal" value="${esc(s.hours)}" data-in="sortie" data-i="${i}">`).join('')}
       <div class="grid3">${[['contactDay', 'Contact day'], ['contactNight', 'Contact night'], ['hoodDay', 'Hood day'], ['hoodNight', 'Hood night'], ['mountain', 'Mountain'], ['ground', 'Ground instr.']]
         .map(([k, l]) => `<div><label class="f">${l}</label><input type="number" step="0.1" inputmode="decimal" value="${esc(H[k] ?? '')}" data-in="hrs" data-k="${k}"></div>`).join('')}</div>
-      ${hoodFraction(f) !== null ? '<p class="note">Contact / hood split comes from the time spent on the IFR side (all IFR = hood). Change it if needed.</p>' : ''}
+      ${hoodFraction(f) !== null ? '<p class="note">Contact / hood split comes from the time spent on the IFR side (all IFR = hood); day / night from the sun (night = after sunset). Change it if needed.</p>' : ''}
       ${f.evalType.phase ? `<p class="note">Phase ${f.evalType.phase}: starting ${esc(f.phaseHours.starting)}, used ${f.sorties.reduce((a, s) => a + Number(s.hours || 0), 0).toFixed(1)}, remaining ${(Number(f.phaseHours.starting || 0) - f.sorties.reduce((a, s) => a + Number(s.hours || 0), 0)).toFixed(1)} (cap ${[0, 20, 30, 10][f.evalType.phase]} hrs)</p>` : ''}
     </div>
     <div class="card"><h2>Grades — events you logged (change only the exceptions)</h2>${used.map(ev => gradeRow(ev.grade, ev.id.replace('.', ' ') + ' ' + ev.label)).join('')}
@@ -634,12 +635,28 @@ function renderReview() {
   </div>`;
 }
 
-/** Contact/hood split from the time spent in the IFR segment (everything on the IFR side is hood time). */
+/** Contact/hood split from the time spent in the IFR segment (everything on the IFR side is hood time),
+ *  and day/night split from the sun (training flights: night starts at sunset). */
+const NIGHT_RULE = 'sunset';   // unit rule for training flights: night starts at sunset ('civil' = FAR 1.1 civil twilight)
+function flightPlace(f) {
+  for (const s of f.sorties) for (const e of s.entries) { const a = APPROACH_DB.airports[e.apt || e.loc]; if (a) return a; }
+  return APPROACH_DB.airports.KAUN;
+}
 function autoHours(f) {
-  const total = f.sorties.reduce((a, s) => a + Number(s.hours || 0), 0); const fr = hoodFraction(f);
-  if (!total || fr === null) return {};
-  const hood = Math.round(total * fr * 10) / 10; const contact = Math.round((total - hood) * 10) / 10;
-  return f.night ? { contactNight: contact, hoodNight: hood } : { contactDay: contact, hoodDay: hood };
+  const total = f.sorties.reduce((a, s) => a + Number(s.hours || 0), 0); const L = f.segLog || [];
+  if (!total || L.length < 2) return {};
+  const p = flightPlace(f); const ms = { cd: 0, cn: 0, hd: 0, hn: 0 };
+  for (let i = 0; i < L.length - 1; i++) {
+    if (L[i].seg === 'END') continue; const a = L[i].t, b = L[i + 1].t; if (b <= a) continue;
+    const n = p ? nightMs(a, b, p.lat, p.lon, NIGHT_RULE) : (f.night ? b - a : 0); const d = b - a - n;
+    if (L[i].seg === 'IFR') { ms.hd += d; ms.hn += n; } else { ms.cd += d; ms.cn += n; }
+  }
+  const all = ms.cd + ms.cn + ms.hd + ms.hn; if (!all) return {};
+  // tenths: first contact vs hood (so the hood total matches the time on the IFR side), then day vs night inside each
+  const tenths = Math.round(total * 10); const hoodT = Math.round((ms.hd + ms.hn) / all * tenths); const conT = tenths - hoodT;
+  const split = (t, d, n) => { const nt = d + n ? Math.round(n / (d + n) * t) : 0; return [t - nt, nt]; };
+  const [cd, cn] = split(conT, ms.cd, ms.cn), [hd, hn] = split(hoodT, ms.hd, ms.hn);
+  return { contactDay: cd / 10, contactNight: cn / 10, hoodDay: hd / 10, hoodNight: hn / 10 };
 }
 
 function engineFlight() {

@@ -1,10 +1,10 @@
 // Offline cache. Serves the saved copy right away, then refreshes it in the
 // background, so a new version (or new FAA data) shows up on the next launch.
-const CACHE = 'ftt-v15';
+const CACHE = 'ftt-v16';
 const SHELL = ['./', './index.html', './app.js', './manifest.webmanifest',
   './lib/appdata.js', './lib/approaches.js', './lib/closing.js', './lib/drive.js', './lib/g1000.js', './lib/acs.js', './lib/data.js',
   './lib/form-model.js', './lib/gps.js', './lib/handoff.js', './lib/narrative.js',
-  './lib/page1.js', './lib/pdf-print.js', './lib/xfa-fill.js',
+  './lib/page1.js', './lib/pdf-print.js', './lib/sun.js', './lib/xfa-fill.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
