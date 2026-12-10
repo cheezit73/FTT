@@ -2,7 +2,7 @@
 import { APPROACH_DB } from './lib/approaches.js';
 import { checklistSummary } from './lib/closing.js';
 import { loadPack, installPack, packAssets, PACK, PACK_KIND } from './lib/appdata.js';
-import { placeFor, nearestAirports, nearestNav, nearestCities, distNM, runwayDetect } from './lib/gps.js';
+import { placeFor, nearestAirports, nearestNav, nearestCities, nearestHolds, distNM, runwayDetect } from './lib/gps.js';
 import { FLIGHT_KIND, LOG_KIND, flightFile, logFile, logEdit, mergeEdits, readOfficialForm, KINDS } from './lib/handoff.js';
 import { FLOW, ROSTER, AIRCRAFT, PLACES, GROUND_TOPICS, groundParagraph, OTHER_PICKS, UNIT_HOME, AVIONICS, APPROACHES, APPROACH_AIRPORT,
   FIXES, MODES, ENDS, EPS, INSTRUCTOR, CHECKLISTS, ORG } from './lib/data.js';
@@ -563,8 +563,10 @@ function openSheet(kind, arg) {
   }
   if (kind === 'hold') {
     draft = { fix: '', where: 'at' };
-    const near = gpsFresh() ? nearestNav(GPS.fix, 'VF', 8).map(x => x.id) : [];
-    return sheet(`<h3>Hold</h3>${near.length ? `<label class="f">Nearest navaids and fixes</label>${pick('fix', near)}` : ''}<label class="f">${near.length ? 'Common' : 'Fix'}</label>${pick('fix', FIXES)}
+    const pubh = gpsFresh() ? nearestHolds(GPS.fix, 6) : [];
+    const near = gpsFresh() ? nearestNav(GPS.fix, 'VF', 8).map(x => x.id).filter(id => !pubh.some(h => h.fix === id)) : [];
+    const pubPick = pubh.length ? `<label class="f">Published holds nearby</label><div class="row">${pubh.map(h => `<button class="chip" data-pick="fix" data-v="${esc(h.fix)}">${esc(h.fix)} <small>${h.crs != null ? String(h.crs).padStart(3, '0') + '° in, ' : ''}${h.turn === 'L' ? 'left' : 'right'}${h.leg ? `, ${h.leg} NM legs` : ''}</small></button>`).join('')}</div>` : '';
+    return sheet(`<h3>Hold</h3>${pubPick}${near.length ? `<label class="f">Nearest navaids and fixes</label>${pick('fix', near)}` : ''}<label class="f">${near.length ? 'Common' : 'Fix'}</label>${pick('fix', FIXES)}
       <input type="text" id="fixx" placeholder="Other navaid or fix (e.g. SAC, COUPS)" style="margin-top:8px"><label class="f">Where</label>${pick('where', ['at', 'NE of', 'NW of', 'SE of', 'SW of'], 'at')}
       <div class="actions"><button class="big ghost" data-a="close">Cancel</button><button class="big" data-a="loghold">Log</button></div>`);
   }
