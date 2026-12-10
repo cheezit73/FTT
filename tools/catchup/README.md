@@ -66,6 +66,10 @@ Locations use FTT's own place rules (`lib/gps.js`). Times use the offset recorde
    Writes `<LAST> FTT <YYYYMMDD> Flight.json` (open it in FTT) and `<LAST> FTT <YYYYMMDD> Review.md`. The review file has:
    - the timeline, with the source of each entry and the data detail
    - the open questions
+   - **FTT G1000 checks:** the app's own review (lib/g1000.js, lib/g1000ops.js, lib/g1000ifr.js, lib/limits.js), run with the
+     app's default choices: ACS grades, flight-manual limits and speeds, the Caravan approach SOP, autopilot limits, and the IFR route
+     sentence (only when the catch-up didn't already write the nav work). ✓ items are written into the file, ○ are available but off,
+     ℹ is information only. Because it is the same code, any rule changed in the app applies here too.
    - a preview of the comments
 
 FTT computes the contact/hood and day/night hours from the segment log in the file, the same way it does for a flight logged in the air.

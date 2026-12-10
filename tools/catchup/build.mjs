@@ -14,6 +14,11 @@ import { nearestAirports } from '../../lib/gps.js';
 import { APPROACH_DB } from '../../lib/approaches.js';
 import { buildComments } from '../../lib/closing.js';
 import { nightMs } from '../../lib/sun.js';
+// the app's own G1000 checks (ACS grading, flight-manual limits and speeds, SOP, IFR route): same code, same rules as FTT
+import { parseLog, joinLogs, analyze as analyzeG1000, suggest as suggestG1000, allEntries, addEntry } from '../../lib/g1000.js';
+import { analyzeOps, suggestOps } from '../../lib/g1000ops.js';
+import { analyzeRoute, suggestRoute } from '../../lib/g1000ifr.js';
+import { limitsFor } from '../../lib/limits.js';
 
 const A = APPROACH_DB.airports;
 const nearest = r => nearestAirports({ lat: r.Latitude, lon: r.Longitude }, () => true, 1)[0];
@@ -139,6 +144,19 @@ function build(jobPath) {
       recommendation: { kind: null }, restrictions: { text: 'On File', box: null }, hours: F.groundHours ? { ground: F.groundHours } : {}, overall: null,
       commentsOverride: '', instructor: app.instructor, started: null, night, segLog, checklist: { marks: [], rating: null }, done: {},
     };
+    // FTT's G1000 review, run here with the default choices (what the app pre-checks); every item is listed in Review.md for Brent
+    const g1k = [];
+    try {
+      const logs = F.sorties.flatMap(s => s.files).map(f => parseLog(fs.readFileSync(path.resolve(dir, job.logs || '.', f), 'utf8'), f)).filter(Boolean);
+      // the app shows clock times in the device's zone; here, use the log's own UTC offset so Review.md matches the logbook
+      const ofs = String(logs[0]?.cols?.UTCOfst?.find(Boolean) || '').match(/([+-])(\d{1,2})/);
+      if (ofs && +ofs[2]) process.env.TZ = `Etc/GMT${ofs[1] === '-' ? '+' : '-'}${+ofs[2]}`;
+      const Sg = joinLogs(logs), r = analyzeG1000(Sg, { window: [Math.min(...segLog.map(x => x.t)) - 900000, Math.max(...segLog.map(x => x.t)) + 900000] }), lim = limitsFor(ac), E0 = allEntries(flight);
+      const hasNav = E0.some(y => y.e.type === 'navtrack' || y.e.type === 'hold');   // the catch-up already wrote the nav work as entries
+      const sug = [...suggestG1000(r, Sg, flight).filter(x => x.group === 'acs'), ...suggestOps(r, Sg, flight, analyzeOps(Sg, r, lim), lim, addEntry, E0),
+        ...(hasNav ? [] : suggestRoute(analyzeRoute(Sg, r), flight, E0, addEntry))];
+      for (const x of sug) { const use = x.on && !x.info && x.apply; if (use) x.apply(flight); g1k.push({ ...x, used: use }); }
+    } catch (err) { console.warn('  FTT G1000 checks skipped:', err.message); g1k.push({ label: `FTT G1000 checks could not run: ${err.message}`, info: true }); }
     const name = `${trainee.last} FTT ${F.date.replace(/-/g, '')} Flight.json`;
     fs.writeFileSync(path.join(outDir, name), JSON.stringify({ kind: 'ftt-flight', v: 1, saved: new Date().toISOString(),
       catchup: { sources: ['G1000 data log', 'pilot logbook line', 'instructor'], logbook: F.logbook || '', files: F.sorties.flatMap(s => s.files) }, flight }, null, 1));
@@ -152,7 +170,11 @@ function build(jobPath) {
       '| Time | Side | Source | Event | Data detail |', '|---|---|---|---|---|',
       ...all.map(e => `| ${hm(e.t)} | ${e.section} | ${e.src} | ${what(e)} | ${e._det || ''} |`), '',
       '## Questions', ...all.filter(e => e._ask).map(e => `- ${hm(e.t)} ${what(e)}: ${e._ask}`), ...(F.notes || []).map(n => `- ${n}`),
-      '- Not in any data: EPs given, ground topic, checklist use, grades, notes.', '', '## Preview', '', text].join('\n');
+      '- Not in any data: EPs given, ground topic, checklist use, grades, notes.', '',
+      '## FTT G1000 checks (the app\'s rules: ACS, flight manual limits and speeds, SOP, IFR route)',
+      '✓ = written into the file (FTT pre-checks these), ○ = available but off, ℹ = information only. Tell me which to change.', '',
+      ...g1k.map(x => `- ${x.info ? 'ℹ' : x.used ? '✓' : '○'} ${x.label}${x.detail ? ` — ${String(x.detail).replace(/\n/g, ' · ')}` : ''}`), '',
+      '## Preview', '', text].join('\n');
     fs.writeFileSync(path.join(outDir, name.replace('Flight.json', 'Review.md')), md);
     console.log(`${name}: ${all.length} entries, ${all.filter(e => e._ask).length} questions`);
   }
