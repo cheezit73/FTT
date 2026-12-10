@@ -1,7 +1,7 @@
 cycle=2026-11-26
 total 1584
-drwxr-xr-x 2 runner runner   4096 Dec 10 04:16 .
-drwxr-xr-x 3 runner runner   4096 Dec 10 04:16 ..
+drwxr-xr-x 2 runner runner   4096 Dec 10 04:17 .
+drwxr-xr-x 3 runner runner   4096 Dec 10 04:17 ..
 -rw-r--r-- 1 runner runner 289674 Oct 28 13:17 CSV_README.pdf
 -rw-r--r-- 1 runner runner 164207 Aug  5 14:46 NAV DATA LAYOUT.pdf
 -rw-r--r-- 1 runner runner 735442 Oct 23 06:08 NAV_BASE.csv
@@ -9,8 +9,8 @@ drwxr-xr-x 3 runner runner   4096 Dec 10 04:16 ..
 -rw-r--r-- 1 runner runner   3533 Aug 24  2023 NAV_CSV_DATA_STRUCTURE.csv
 -rw-r--r-- 1 runner runner 392942 Oct 23 06:08 NAV_RMK.csv
 total 3672
-drwxr-xr-x 2 runner runner    4096 Dec 10 04:16 .
-drwxr-xr-x 4 runner runner    4096 Dec 10 04:16 ..
+drwxr-xr-x 2 runner runner    4096 Dec 10 04:17 .
+drwxr-xr-x 4 runner runner    4096 Dec 10 04:17 ..
 -rw-r--r-- 1 runner runner  289674 Oct 28 13:17 CSV_README.pdf
 -rw-r--r-- 1 runner runner  137078 Nov 16  2023 HPF DATA LAYOUT.pdf
 -rw-r--r-- 1 runner runner 1410501 Oct 23 06:07 HPF_BASE.csv
@@ -19,8 +19,8 @@ drwxr-xr-x 4 runner runner    4096 Dec 10 04:16 ..
 -rw-r--r-- 1 runner runner   14677 Oct 23 06:08 HPF_RMK.csv
 -rw-r--r-- 1 runner runner 1042633 Oct 23 06:08 HPF_SPD_ALT.csv
 total 45192
-drwxr-xr-x 2 runner runner     4096 Dec 10 04:16 .
-drwxr-xr-x 5 runner runner     4096 Dec 10 04:16 ..
+drwxr-xr-x 2 runner runner     4096 Dec 10 04:17 .
+drwxr-xr-x 5 runner runner     4096 Dec 10 04:17 ..
 -rw-r--r-- 1 runner runner   244710 Aug  4 14:08 APT DATA LAYOUT.pdf
 -rw-r--r-- 1 runner runner    36826 Oct 23 06:06 APT_ARS.csv
 -rw-r--r-- 1 runner runner  1383466 Oct 23 06:06 APT_ATT.csv
@@ -32,8 +32,8 @@ drwxr-xr-x 5 runner runner     4096 Dec 10 04:16 ..
 -rw-r--r-- 1 runner runner 11579617 Oct 23 06:06 APT_RWY_END.csv
 -rw-r--r-- 1 runner runner   289674 Oct 28 13:17 CSV_README.pdf
 total 17220
-drwxr-xr-x 2 runner runner     4096 Dec 10 04:16 .
-drwxr-xr-x 6 runner runner     4096 Dec 10 04:16 ..
+drwxr-xr-x 2 runner runner     4096 Dec 10 04:17 .
+drwxr-xr-x 6 runner runner     4096 Dec 10 04:17 ..
 -rw-r--r-- 1 runner runner   289674 Oct 28 13:17 CSV_README.pdf
 -rw-r--r-- 1 runner runner   138560 Oct 17  2023 FIX DATA LAYOUT.pdf
 -rw-r--r-- 1 runner runner 10541214 Oct 23 06:07 FIX_BASE.csv
@@ -43,10 +43,11 @@ drwxr-xr-x 6 runner runner     4096 Dec 10 04:16 ..
 grep: write error: Broken pipe
 gnis key=StagedProducts/GeographicNames/DomesticNames/DomesticNames_CA_Text.zip
 total 76
-drwxr-xr-x 3 runner runner  4096 Dec 10 04:16 .
-drwxr-xr-x 7 runner runner  4096 Dec 10 04:16 ..
+drwxr-xr-x 3 runner runner  4096 Dec 10 04:17 .
+drwxr-xr-x 7 runner runner  4096 Dec 10 04:17 ..
 -rw-rw-rw- 1 runner runner 39963 Dec  8 22:13 DomesticNames_CA_Text.jpg
 -rw-rw-rw- 1 runner runner 20504 Dec  8 22:13 DomesticNames_CA_Text.xml
-drwxr-xr-x 2 runner runner  4096 Dec 10 04:16 Text
+drwxr-xr-x 2 runner runner  4096 Dec 10 04:17 Text
 gnis file /tmp/d/gnis/Text/DomesticNames_CA.txt
+grep: write error: Broken pipe
 grep: write error: Broken pipe

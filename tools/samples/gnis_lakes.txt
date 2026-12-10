@@ -1,0 +1,20 @@
+218616|Baldwin Reservoir|Reservoir|California|06|Placer|061|Folsom|01/19/1981|04/05/2023||||384252N|1211053W|38.7143177|-121.1813163|||0.0|0.0|39004
+220455|Camp Far West Reservoir|Reservoir|California|06|Placer|061|Camp Far West|01/19/1981|07/01/2019||||390154N|1211712W|39.0316378|-121.2865799|||0.0|0.0|39004
+220546|Cannon Reservoir|Reservoir|California|06|Butte|007|Oroville|01/19/1981|04/23/2019||||393647N|1213159W|39.6131535|-121.5329394|||0.0|0.0|39009
+221391|Collins Eddy|Lake|California|06|Sutter|101|Kirkville|01/19/1981|06/26/2019||||385318N|1214805W|38.8883438|-121.8014043|||0.0|0.0|39004
+223648|Folsom Lake|Reservoir|California|06|El Dorado|017|Clarksville|01/19/1981|10/02/2024|Official|Board Decision|01/01/1959|384322N|1210656W|38.722751|-121.115683|||0.0|0.0|39009
+225777|Hunkle Reservoir|Reservoir|California|06|Placer|061|Folsom|01/19/1981|03/24/2023||||384248N|1211023W|38.7133803|-121.1730399|||0.0|0.0|43600
+228796|Miners Ranch Reservoir|Reservoir|California|06|Butte|007|Oroville Dam|01/19/1981|04/23/2019||||393030N|1212726W|39.5082174|-121.4572997|||0.0|0.0|39004
+233986|Harry L. Englebright Lake|Reservoir|California|06|Nevada|057|Smartsville|01/19/1981|07/09/2021|Official|Board Decision|01/01/1971|391438N|1211607W|39.2439242|-121.2687146|||0.0|0.0|39009
+235282|Spring Valley Reservoir|Reservoir|California|06|Butte|007|Oroville|01/19/1981|04/05/2023||||393725N|1213043W|39.6235929|-121.5120248|||0.0|0.0|39005
+235926|Sycamore Reservoir|Reservoir|California|06|Butte|007|Oroville|01/19/1981|04/23/2019||||393126N|1213113W|39.524017|-121.5203898|||0.0|0.0|39001
+236234|Thermalito Forebay|Reservoir|California|06|Butte|007|Oroville|01/19/1981|01/14/2020||||393105N|1213707W|39.5180059|-121.6186365|||0.0|0.0|39009
+237918|Willow Hill Reservoir|Reservoir|California|06|Sacramento|067|Folsom|01/19/1981|03/24/2023||||383846N|1210918W|38.6461773|-121.1550709|||0.0|0.0|43600
+238209|Lake Wyandotte|Reservoir|California|06|Butte|007|Oroville Dam|01/19/1981|01/14/2020||||393020N|1212500W|39.5054287|-121.416676|||0.0|0.0|39004
+250428|Thermalito Diversion Pool|Reservoir|California|06|Butte|007|Oroville|01/19/1981|04/05/2023||||393213N|1213100W|39.5368348|-121.5166768|||0.0|0.0|39004
+255111|Lake Natoma|Reservoir|California|06|Sacramento|067|Folsom|01/19/1981|04/05/2023|Official|Board Decision|01/01/1954|383827N|1211217W|38.6407805|-121.2047556|||0.0|0.0|39009
+263827|Morgan Reservoir|Reservoir|California|06|Butte|007|Oroville|01/19/1981|07/08/2020||||393729N|1213158W|39.6247156|-121.5326888|||0.0|0.0|39004
+264404|Lake Oroville|Reservoir|California|06|Butte|007|Oroville Dam|01/19/1981|04/06/2023||||393307N|1212529W|39.5518589|-121.4247584|||0.0|0.0|39010
+265554|Rollins Reservoir|Reservoir|California|06|Nevada|057|Chicago Park|01/19/1981|07/01/2019||||390907N|1205625W|39.1519933|-120.9404127|||0.0|0.0|39004
+267058|New Bullards Bar Reservoir|Reservoir|California|06|Yuba|115|Challenge|06/14/2000|10/03/2024|Official|Board Decision|01/01/1991|392631N|1210755W|39.441942|-121.131841|||0.0|0.0|39009
+1664159|Merle Collins Reservoir|Reservoir|California|06|Yuba|115|Oregon House|07/01/1994|07/09/2021||||392016N|1211859W|39.3377124|-121.3164715|||0.0|0.0|39009
