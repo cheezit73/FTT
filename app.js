@@ -195,6 +195,7 @@ function padFor(seg, tabName, type) {
     if (g.g === 'FAILS') return `<div class="grp">Failures${AVIONICS[type].label ? ' · ' + esc(AVIONICS[type].label) : ''} — tap to fail, tap again to restore</div><div class="taps">${AVIONICS[type].fails.map(x =>
       `<button class="tap ${failed[x] ? 'hot' : ''}" data-a="failtoggle" data-v="${esc(x)}">${failed[x] ? 'Restore ' : ''}${esc(x)}</button>`).join('')}</div>`;
     return `<div class="grp">${esc(g.g)}</div><div class="taps">${g.items.map((it, ii) => {
+      if (it.only && !it.only.includes(type)) return '';
       const n = allEntries().filter(e => e.btn === `${seg}:${it.label}`).length;
       return `<button class="tap ${n ? 'dn-green' : ''}" data-a="flow" data-v="${seg}:${ti}:${gi}:${ii}">${esc(it.label)}${n ? `<i class="dn">${n > 1 ? n : ''}✓</i>` : ''}</button>`; }).join('')}</div>`;
   }).join('');
