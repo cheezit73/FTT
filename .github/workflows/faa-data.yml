@@ -60,7 +60,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          git add lib/approaches.js lib/nasr.js lib/places.js tools/last_build.txt
+          for f in lib/approaches.js lib/nasr.js lib/places.js tools/last_build.txt; do [ -f "$f" ] && git add "$f"; done
           git diff --cached --quiet && { echo "No change"; exit 0; }
           git commit -m "Data refresh: $(date -u +%Y-%m-%d)"
           git pull --rebase -q && git push
