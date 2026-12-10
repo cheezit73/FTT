@@ -11,6 +11,7 @@ import { buildFormValues } from './lib/page1.js';
 import { buildPrintPdf } from './lib/pdf-print.js';
 import { buildDatasets, fillOfficialForm } from './lib/xfa-fill.js';
 import * as Drive from './lib/drive.js';
+import { parseLog, joinLogs, analyze as analyzeG1000, suggest as suggestG1000 } from './lib/g1000.js';
 Drive.handleRedirect();
 
 {
@@ -620,6 +621,7 @@ function renderReview() {
     <div class="card"><h2>Finish</h2>
       <div class="grid2"><button class="big" data-a="savefinal">Save final PDF to Drive</button><button class="big" data-a="saveofficial">Save official form to Drive</button></div>
       <button class="big ghost" data-a="tomac" style="margin-top:10px">Finish on the Mac (send to Drafts)</button>
+      ${hasG1000(f) ? `<button class="big ghost" data-a="g1000" style="margin-top:10px">${f.g1000 ? `G1000 data added (${f.g1000.files.length} file${f.g1000.files.length > 1 ? 's' : ''}) — add again` : 'Add G1000 data'}</button>` : ''}
       <p class="note">${f.done ? `<b>Saved${f.done.final ? ' · final PDF' : ''}${f.done.official ? ' · official form' : ''}.</b> ` : ''}Final PDF → FTT/Final. Official form → FTT/Official forms. Finish on the Mac → FTT/Drafts; on the Mac open FTT in Safari and tap <b>Drafts</b>. ${ORG.sendTo ? `Send to: ${ORG.sendTo}${f.evalType.annual && ORG.sendToAnnual ? ', ' + ORG.sendToAnnual : ''}.` : ''}</p>
       <p class="note" id="drivenote">${driveNote()}</p>
       <p class="note">${PACK?.instructor?.sigImage ? 'Your signature is added to the forms.' : '<b>No signature:</b> this device has an older app data file. Load the latest FTT App Data.json (Drive → FTT → App data) with Open file on the pre-flight screen.'}</p>
@@ -698,6 +700,41 @@ function deleteFlight(id) {
   Drive.trash(`draft:${id}`); Drive.trash(`final:${id}:`);
   if (S.editLog.length) queueLog(); else Drive.trash('editlog');
   if (S.flight?.id === id) { S.flight = newFlight(); S.screen = 'setup'; S.ui = {}; }
+}
+/* ---- G1000 flight data: pick the MFD card's log files, review what the data shows, apply what's accepted ---- */
+function hasG1000(f) { const a = AIRCRAFT.find(x => x.unit === f.aircraft); return !!a && (a.g1000 || /^C208/.test(a.type)); }
+let g1k = null;   // { sug, files } while the review sheet is open
+async function pickG1000(f) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+  document.body.appendChild(inp); setTimeout(() => inp.remove(), 600000);
+  inp.addEventListener('change', async () => {
+    const files = [...inp.files]; inp.remove(); if (!files.length) return;
+    toast(`Reading ${files.length} file${files.length > 1 ? 's' : ''}…`);
+    const logs = [];
+    for (const fl of files) { try { const L = parseLog(await fl.text(), fl.name); if (L) logs.push(L); } catch { /* skip */ } }
+    if (!logs.length) return toast("Those files aren't G1000 data logs (the log_YYMMDD_… .csv files from the MFD card)");
+    // only the logs that overlap this flight (a card holds weeks of flights)
+    const ts = f.sorties.flatMap(s => s.entries.map(e => e.t)).filter(Boolean);
+    const win = ts.length ? [Math.min(...ts) - 2 * 3600000, Math.max(...ts) + 2 * 3600000] : null;
+    const use = win ? logs.filter(L => L.t.at(-1) >= win[0] && L.t[0] <= win[1]) : logs;
+    if (!use.length) return toast(`None of those logs cover this flight (${new Date(win[0] + 2 * 3600000).toLocaleString()})`);
+    const S = joinLogs(use); const r = analyzeG1000(S, { window: win });
+    if (!r.legs.length) return toast('No flying found in those logs for this flight');
+    g1k = { sug: suggestG1000(r, S, f), files: use.map(L => L.name) };
+    showG1000();
+  });
+  inp.click();
+}
+function showG1000() {
+  const G = { log: 'Corrections to your log', new: 'In the data but not in your log', acs: 'ACS standards check (Commercial / Instrument ACS)', hours: 'Flight time' };
+  const rows = Object.entries(G).map(([k, title]) => {
+    const list = g1k.sug.filter(x => x.group === k); if (!list.length) return '';
+    return `<h4 class="g1h">${title}</h4>` + list.map(x => `<label class="g1row"><input type="checkbox" data-g1="${x.id}" ${x.on ? 'checked' : ''}>
+      <span><span><b>${esc(x.label)}</b>${x.grade ? ` <i class="g1g">grade ${esc(x.grade)}</i>` : ''}</span><small>${esc(x.detail)}${x.ref ? `\n${esc(x.ref)}` : ''}</small></span></label>`).join('');
+  }).join('');
+  sheet(`<h3>G1000 data</h3><p class="note">${esc(g1k.files.join(', '))}. Tick what to use; nothing changes until you tap Apply.</p>
+    ${rows || '<p class="note">Nothing to add: the data matches your log.</p>'}
+    <div class="actions"><button class="big" data-a="g1apply">Apply</button><button class="big ghost" data-a="close">Cancel</button></div>`);
 }
 function toHistory(f) {
   const ef = engineFlight(); const used = ef.sorties.reduce((x, s) => x + s.hours, 0);
@@ -995,6 +1032,16 @@ async function act(a, v, el) {
     case 'official': { recordEdit(f.commentsOverride || ''); const A = await getAssets(); return saveFile(`${fileBase()} Form.pdf`, fillOfficialForm(A.template, A.meta, buildDatasets(finalValues(), A.skeleton, A.checks))); }
     case 'savefinal': return finalize(f, 'final');
     case 'saveofficial': return finalize(f, 'official');
+    case 'g1000': return pickG1000(f);
+    case 'g1apply': {
+      if (!g1k) return closeSheet();
+      const on = new Set([...document.querySelectorAll('[data-g1]')].filter(x => x.checked).map(x => x.dataset.g1));
+      // new entries first, so the standards notes can attach to them
+      const picked = g1k.sug.filter(x => on.has(x.id)).sort((a, b) => (a.group === 'new' ? 0 : 1) - (b.group === 'new' ? 0 : 1));
+      for (const x of picked) { try { x.apply(f); } catch (e) { console.warn('g1000 apply', e); } }
+      f.g1000 = { files: g1k.files, at: Date.now(), applied: picked.length };
+      g1k = null; closeSheet(); save(); render(); return toast(`${picked.length} change${picked.length === 1 ? '' : 's'} from the G1000 data applied${f.commentsOverride ? '. Your edited comments were kept as typed; tap "Discard my edits and regenerate" to bring the changes into the narrative' : ''}`);
+    }
     case 'tomac': {
       recordEdit(f.commentsOverride || '');
       if (!Drive.status().connected) return toast('Connect Google Drive first (pre-flight screen), or use "Save flight file to device"');
