@@ -47,7 +47,8 @@ jobs:
           [ -n "$cyc" ] || { echo "No NASR cycle found"; exit 1; }
           d=$(date -u -d "$cyc" +%d_%b_%Y); echo "cycle $cyc"
           mkdir -p /tmp/nasr
-          for g in NAV HPF APT; do curl -fsSL -o /tmp/nasr/$g.zip "https://nfdc.faa.gov/webContent/28DaySub/extra/${d}_${g}_CSV.zip"; unzip -o -q /tmp/nasr/$g.zip -d /tmp/nasr; done
+          for g in NAV HPF APT AWY; do if curl -fsSL -o /tmp/nasr/$g.zip "https://nfdc.faa.gov/webContent/28DaySub/extra/${d}_${g}_CSV.zip"; then unzip -o -q /tmp/nasr/$g.zip -d /tmp/nasr; else echo "could not download $g"; fi; done
+          ls /tmp/nasr | head -40
           python3 -I tools/build_nasr.py /tmp/nasr lib/nasr.js
       - name: Places
         continue-on-error: true
