@@ -760,7 +760,8 @@ function deleteFlight(id) {
   if (S.flight?.id === id) { S.flight = newFlight(); S.screen = 'setup'; S.ui = {}; }
 }
 /* ---- G1000 flight data: pick the MFD card's log files, review what the data shows, apply what's accepted ---- */
-function hasG1000(f) { const a = AIRCRAFT.find(x => x.unit === f.aircraft); return !!a && (a.g1000 || /^C208/.test(a.type)); }
+// G1000 aircraft: flagged in the app data, or known by type/model (so an older app data file still works)
+function hasG1000(f) { const a = AIRCRAFT.find(x => x.unit === f.aircraft); return !!a && (a.g1000 || /^C208/.test(a.type) || /KA-?200/i.test(a.model || '')); }
 let g1k = null;   // { sug, files } while the review sheet is open
 async function pickG1000(f) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.style.cssText = 'position:fixed;left:-9999px;opacity:0';
