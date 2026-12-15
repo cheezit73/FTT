@@ -36,7 +36,7 @@ function modeOf(det) {
 
 /** Detected events for one sortie -> FTT entries. */
 function entriesFor(ev, ifrT, job) {
-  const E = []; const sec = t => (t >= ifrT ? 'IFR' : 'VFR');
+  const E = []; const sec = t => (t >= ifrT ? 'IFR' : 'VFR'); const apSec = ifrT === Infinity ? 'VFR' : 'IFR';   // hood: none -> approaches flown visually, on the contact side
   for (const e of ev) {
     const b = { t: e.t, section: sec(e.t), src: 'G1000' };
     switch (e.type) {
@@ -67,14 +67,14 @@ function entriesFor(ev, ifrT, job) {
       case 'approach': case 'locApproach': {
         const name = e.type === 'locApproach' ? e.name : e.name.replace(' (LPV/LNAV-VNAV vertical)', /GP/.test(e.vertical || '') ? ' LPV' : '');
         const own = e.via || (job.ownNav || []).includes(e.apt);
-        E.push({ ...b, section: 'IFR', type: 'approach', name, apt: e.apt, via: e.via, how: own ? 'pilot nav' : 'vectors', open: true, closed: true, loc: e.startLoc || e.apt,
+        E.push({ ...b, section: apSec, type: 'approach', name, apt: e.apt, via: e.via, how: own ? 'pilot nav' : 'vectors', open: true, closed: true, loc: e.startLoc || e.apt,
           _det: `${e.flown}${e.apDiscAt ? `, AP off ${e.apDiscAt}` : ''}; ${e.end}` }); break;
       }
       case 'goAround': {
         const ap = E.findLast(x => x.type === 'approach' && !x._ended);
         if (!ap || /low approach, go-around/.test(ap._det)) break;   // a low approach is finished by the landing that follows
         ap._ended = true;
-        E.push({ ...b, section: 'IFR', type: 'approachEnd', mode: modeOf(ap._det), end: 'a missed approach', loc: ap.apt, _ask: `Approach mode / missed: the data shows ${ap._det}` }); break;
+        E.push({ ...b, section: apSec, type: 'approachEnd', mode: modeOf(ap._det), end: 'a missed approach', loc: ap.apt, _ask: `Approach mode / missed: the data shows ${ap._det}` }); break;
       }
       case 'landing': {
         const ap = E.findLast(x => x.type === 'approach' && !x._ended);
@@ -82,7 +82,7 @@ function entriesFor(ev, ifrT, job) {
           ap._ended = true; const circ = !ap.name.includes((e.rwy || '').replace(/[LRC]/, ''));
           const end = /low approach, go-around/.test(ap._det) ? `a low approach and go-around, then a visual pattern to a full stop on RWY ${e.rwy}`
             : circ ? `a circle to land to RWY ${e.rwy}` : `a full stop landing on RWY ${e.rwy}`;
-          E.push({ ...b, section: 'IFR', type: 'approachEnd', mode: modeOf(ap._det), end, loc: e.apt, _ask: `Approach mode: the data shows ${ap._det}` });
+          E.push({ ...b, section: apSec, type: 'approachEnd', mode: modeOf(ap._det), end, loc: e.apt, _ask: `Approach mode: the data shows ${ap._det}` });
         } else E.push({ ...b, type: 'pattern', items: [job.defaults ? 'a normal landing' : 'a landing'], apt: e.apt, loc: e.apt, ...(job.defaults ? {} : { _ask: 'Landing type?' }) });
         break;
       }
@@ -112,7 +112,8 @@ function build(jobPath) {
   const app = JSON.parse(fs.readFileSync(path.resolve(dir, job.appData), 'utf8'));
   const outDir = path.resolve(dir, job.out || '.'); fs.mkdirSync(outDir, { recursive: true });
   for (const F of job.flights) {
-    const trainee = app.roster.find(p => p.last === F.trainee.toUpperCase());
+    const found = app.roster.find(p => p.last === F.trainee.toUpperCase());
+    const trainee = found && F.goesBy ? { ...found, goesBy: F.goesBy } : found;   // goesBy: the name used in the narrative, when the roster's differs
     const ac = app.aircraft.find(a => a.tail === F.tail || a.unit === F.tail);
     if (!trainee || !ac) throw new Error(`${F.trainee} / ${F.tail} not found in the app data`);
     const SORTIES = [], segLog = [];
@@ -141,7 +142,8 @@ function build(jobPath) {
       id: `catchup-${F.trainee.toLowerCase()}-${F.date}`, trainee, aircraft: ac.unit, date: F.date, unit: trainee.unit, seat: 'L',
       evalType: { quarterly: !!F.quarterly, phase: F.phase ?? null, other: F.other || '' }, ground: F.ground || [], groundText: F.groundText || '',
       phaseHours: { starting: '' }, sorties: SORTIES, grades: {}, checks: {}, closing: { toggles: {}, choice: 'standard', text: '', workItems: [] },
-      recommendation: { kind: null }, restrictions: { text: 'On File', box: null }, hours: F.groundHours ? { ground: F.groundHours } : {}, overall: null,
+      recommendation: { kind: null }, restrictions: { text: F.restrictText ?? 'On File', box: F.restrictBox ?? 'nochange' },
+      hours: { ...(F.groundHours ? { ground: F.groundHours } : {}), ...(F.hours92 || {}) }, overall: null,   // hours92: the trainee's 92 governs the hours
       commentsOverride: '', instructor: app.instructor, started: null, night, segLog, checklist: { marks: [], rating: null }, done: {},
     };
     // FTT's G1000 review, run here with the default choices (what the app pre-checks); every item is listed in Review.md for Brent
@@ -155,7 +157,8 @@ function build(jobPath) {
       const hasNav = E0.some(y => y.e.type === 'navtrack' || y.e.type === 'hold');   // the catch-up already wrote the nav work as entries
       const sug = [...suggestG1000(r, Sg, flight).filter(x => x.group === 'acs'), ...suggestOps(r, Sg, flight, analyzeOps(Sg, r, lim), lim, addEntry, E0),
         ...(hasNav ? [] : suggestRoute(analyzeRoute(Sg, r), flight, E0, addEntry))];
-      for (const x of sug) { const use = x.on && !x.info && x.apply; if (use) x.apply(flight); g1k.push({ ...x, used: use }); }
+      const off = (F.g1000Off || []).map(s => new RegExp(s, 'i'));   // items the instructor dropped, matched on the label
+      for (const x of sug) { const use = x.on && !x.info && x.apply && !off.some(re => re.test(x.label || '')); if (use) x.apply(flight); g1k.push({ ...x, used: use }); }
     } catch (err) { console.warn('  FTT G1000 checks skipped:', err.message); g1k.push({ label: `FTT G1000 checks could not run: ${err.message}`, info: true }); }
     const name = `${trainee.last} FTT ${F.date.replace(/-/g, '')} Flight.json`;
     fs.writeFileSync(path.join(outDir, name), JSON.stringify({ kind: 'ftt-flight', v: 1, saved: new Date().toISOString(),

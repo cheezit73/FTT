@@ -58,6 +58,11 @@ Locations use FTT's own place rules (`lib/gps.js`). Times use the offset recorde
    - **`defaults: true`:** normal takeoffs and landings; everything else is left for the review screen (grades default to M).
    - **`ownNav`:** airports where an approach without a loaded IAF was flown pilot nav.
    - **`add`:** entries the data cannot show, placed by time, after the missed approach, or before an airport's approach.
+   - **`hood: "none"`** on a sortie: a contact leg. Approaches on it go on the contact (VFR) side.
+   - **`hours92`:** the hours from the trainee's logbook line, which govern the form: `{ "contactDay", "contactNight", "hoodDay", "hoodNight" }`. The total is the sum of the sortie `hours`.
+   - **`g1000Off`:** G1000 check items to leave off, as patterns matched against the item label (e.g. `"^Hold"`, `"ILS on raw data"`).
+   - **`goesBy`:** the name used in the narrative when it differs from the roster's.
+   - **`restrictBox`:** the restrictions checkbox, `none`, `nochange` (default) or `reviewed`. **`restrictText`** defaults to `On File`.
    - **`night`:** optional. By default a flight counts as a night flight when more than half the airborne time is after sunset.
 3. **Build:**
    ```
